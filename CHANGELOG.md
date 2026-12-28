@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `docs/wire-format.md` (bit-for-bit wire layout spec for cross-language clients), `docs/recipes.md` (end-to-end usage patterns), `docs/architecture.md` (component diagram and principles), and `docs/adr/` (ADRs `0001`–`0004`).
 - Runnable console demo at `samples/PGG.Net.Wire.Demo/` (included in `PGG.Net.Wire.sln`, excluded from NuGet packing, executed in CI on Ubuntu and Windows).
+- Interactive Blazor WebAssembly Packet Playground at `samples/PGG.Net.Wire.Playground/` deployed to GitHub Pages via `.github/workflows/pages.yml` (runs the real compiled `PGG.Net.Wire` library in-browser).
 - `README.md` quick-navigation links, project structure tree, demo instructions, and `SLSA Provenance` badge referencing GitHub Releases attestations.
 - Hardened `.github/ruleset-main.json` to require `Analyze (actions)` and `Analyze (csharp)` CodeQL checks (shipped in PR #7).
 

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PGG.Net.Wire — Interactive Packet Playground</title>
+  <meta name="description" content="Interactive Blazor WebAssembly playground running the real PGG.Net.Wire library in your browser: VarInt/ZigZag, IPacketCodec, MultiFrame, Brotli CompressedFrame, SeqWindow, and TimeSync." />
+  <base href="/" />
+  <link rel="preload" id="webassembly" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script type="importmap"></script>
+</head>
+
+<body>
+  <div id="app">
+    <main class="boot-screen" role="status" aria-live="polite">
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <h1>PGG.Net.Wire Playground</h1>
+      <p>Loading WebAssembly runtime (runs 100% locally in your browser)...</p>
+    </main>
+  </div>
+
+  <div id="blazor-error-ui" role="alert">
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <button type="button" class="dismiss" aria-label="Dismiss error">×</button>
+  </div>
+
+  <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+</body>
+
+</html>

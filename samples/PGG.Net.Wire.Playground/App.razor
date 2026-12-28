@@ -1,0 +1,694 @@
+<PageTitle>PGG.Net.Wire — Interactive Packet Playground</PageTitle>
+
+<div class="shell">
+  <header class="hero">
+    <div>
+      <h1>PGG.Net.Wire Packet Playground</h1>
+      <p>
+        Runs the real compiled <code>PGG.Net.Wire</code> library directly in your browser via Blazor WebAssembly — zero duplicated JavaScript logic, zero server calls, zero tracking.
+      </p>
+    </div>
+    <nav class="pill-row" aria-label="Repository links">
+      <span class="pill ok">Live WASM</span>
+      <a class="pill" href="https://github.com/MeRideBike/pgg-net-wire">GitHub</a>
+      <a class="pill" href="https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/wire-format.md">Wire Spec</a>
+      <a class="pill" href="https://github.com/MeRideBike/pgg-net-wire/releases">Releases</a>
+    </nav>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Wire primitive tools">
+    <button type="button" id="tab-0" class="tab-btn" role="tab" aria-selected="@(_activeTab == 0)" aria-controls="panel-0" @onclick="() => _activeTab = 0">1. VarInt &amp; ZigZag</button>
+    <button type="button" id="tab-1" class="tab-btn" role="tab" aria-selected="@(_activeTab == 1)" aria-controls="panel-1" @onclick="() => _activeTab = 1">2. Codec Inspector</button>
+    <button type="button" id="tab-2" class="tab-btn" role="tab" aria-selected="@(_activeTab == 2)" aria-controls="panel-2" @onclick="() => _activeTab = 2">3. MultiFrame Batcher</button>
+    <button type="button" id="tab-3" class="tab-btn" role="tab" aria-selected="@(_activeTab == 3)" aria-controls="panel-3" @onclick="() => _activeTab = 3">4. Brotli &amp; Zip-Bomb</button>
+    <button type="button" id="tab-4" class="tab-btn" role="tab" aria-selected="@(_activeTab == 4)" aria-controls="panel-4" @onclick="() => _activeTab = 4">5. SeqWindow &amp; TimeSync</button>
+  </div>
+
+  @if (_activeTab == 0)
+  {
+    <section id="panel-0" class="panel" role="tabpanel" aria-labelledby="tab-0">
+      <h2>Canonical LEB128 VarInt &amp; ZigZag Lab</h2>
+      <p class="subtitle">Inspect how signed and unsigned values map to minimal little-endian base-128 bytes — and watch non-canonical overlong input get rejected.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Encode</h3>
+          <div class="field">
+            <label for="varint-kind">Encoding</label>
+            <select id="varint-kind" @bind="_varIntKind">
+              <option value="VarInt32">VarInt32 (ZigZag + LEB128)</option>
+              <option value="VarUInt32">VarUInt32 (LEB128)</option>
+              <option value="VarInt64">VarInt64 (ZigZag + LEB128)</option>
+              <option value="VarUInt64">VarUInt64 (LEB128)</option>
+              <option value="ZigZag16">ZigZag16 (u16 LE)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="varint-input">Integer value</label>
+            <input id="varint-input" @bind="_varIntInput" @bind:event="oninput" />
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action" @onclick='() => _varIntInput = "0"'>0</button>
+            <button type="button" class="action" @onclick='() => _varIntInput = "-1"'>-1</button>
+            <button type="button" class="action" @onclick='() => _varIntInput = "-12"'>-12</button>
+            <button type="button" class="action" @onclick='() => _varIntInput = "300"'>300</button>
+            <button type="button" class="action" @onclick='() => _varIntInput = "2147483647"'>int.MaxValue</button>
+            <button type="button" class="action" @onclick='() => _varIntInput = "-2147483648"'>int.MinValue</button>
+          </div>
+          @if (TryEncodeVarInt(out var encBytes, out var encNote, out var encErr))
+          {
+            <div class="hex-box" aria-label="Encoded bytes">@HexHelpers.ToSpacedHex(encBytes)</div>
+            <div class="byte-chips">
+              @for (int i = 0; i < encBytes.Length; i++)
+              {
+                byte b = encBytes[i];
+                bool cont = (b & 0x80) != 0;
+                <span class="chip @(cont ? "len" : "pay")">0x@b.ToString("X2") · @HexHelpers.ToBinary8(b)</span>
+              }
+            </div>
+            <div class="status ok">@encBytes.Length byte(s) — @encNote</div>
+            <div class="btn-row">
+              <button type="button" class="action primary" @onclick="() => _varIntHex = HexHelpers.ToSpacedHex(encBytes)">Send to Decoder →</button>
+            </div>
+          }
+          else
+          {
+            <div class="status bad" role="alert">@encErr</div>
+          }
+        </div>
+
+        <div class="card">
+          <h3>Decode Raw Hex (Strict Canonical Check)</h3>
+          <div class="field">
+            <label for="varint-hex">Hex bytes</label>
+            <input id="varint-hex" @bind="_varIntHex" @bind:event="oninput" />
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action" @onclick='() => _varIntHex = "17"'>0x17 (-12 ZigZag)</button>
+            <button type="button" class="action danger" @onclick='() => _varIntHex = "80 00"'>Overlong 80 00</button>
+            <button type="button" class="action danger" @onclick='() => _varIntHex = "FF FF FF FF 10"'>32-bit Overflow</button>
+            <button type="button" class="action danger" @onclick='() => _varIntHex = "80"'>Truncated</button>
+          </div>
+          @{ var decResult = DecodeVarIntHex(); }
+          <div class="status @(decResult.Ok ? "ok" : "bad")" role="@(decResult.Ok ? "status" : "alert")">@decResult.Message</div>
+        </div>
+      </div>
+    </section>
+  }
+  else if (_activeTab == 1)
+  {
+    <section id="panel-1" class="panel" role="tabpanel" aria-labelledby="tab-1">
+      <h2><code>IPacketCodec&lt;PlayerMove&gt;</code> Inspector</h2>
+      <p class="subtitle">Matches <code>samples/PGG.Net.Wire.Demo</code> byte-for-byte. Mutate the hex (e.g., flip the bool byte to <code>02</code> or append a trailing byte) to test strict rejection.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Encode Struct</h3>
+          <div class="field">
+            <label for="pm-seq">Sequence (u16: 0..65535)</label>
+            <input id="pm-seq" type="number" min="0" max="65535" @bind="_pmSeq" @bind:event="oninput" />
+          </div>
+          <div class="field">
+            <label for="pm-dx">DeltaX (VarInt32)</label>
+            <input id="pm-dx" type="number" @bind="_pmDx" @bind:event="oninput" />
+          </div>
+          <div class="field">
+            <label for="pm-dy">DeltaY (VarInt32)</label>
+            <input id="pm-dy" type="number" @bind="_pmDy" @bind:event="oninput" />
+          </div>
+          <div class="checkbox-row">
+            <input id="pm-sprint" type="checkbox" @bind="_pmSprint" />
+            <label for="pm-sprint">Sprinting (strict bool: <code>0x00</code> / <code>0x01</code>)</label>
+          </div>
+          @{
+            byte[] pmBytes = EncodePlayerMove();
+          }
+          <div class="hex-box">@HexHelpers.ToSpacedHex(pmBytes)</div>
+          <div class="byte-chips">
+            <span class="chip op">op 0x@pmBytes[0].ToString("X2")</span>
+            <span class="chip len">seq u16 LE</span>
+            <span class="chip pay">@pmBytes.Length bytes total</span>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action primary" @onclick="() => _pmHex = HexHelpers.ToSpacedHex(pmBytes)">Load into Decoder →</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Decode Untrusted Hex</h3>
+          <div class="field">
+            <label for="pm-hex">Wire frame hex</label>
+            <input id="pm-hex" @bind="_pmHex" @bind:event="oninput" />
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action" @onclick='() => _pmHex = "10 2A 00 17 0E 01"'>Valid Demo Frame</button>
+            <button type="button" class="action danger" @onclick='() => _pmHex = "10 2A 00 17 0E 02"'>Bad Bool (0x02)</button>
+            <button type="button" class="action danger" @onclick='() => _pmHex = "10 2A 00 17 0E 01 FF"'>Trailing Byte</button>
+            <button type="button" class="action danger" @onclick='() => _pmHex = "10 2A 00 80 00 0E 01"'>Overlong VarInt</button>
+          </div>
+          @{ var pmDec = DecodePlayerMoveHex(); }
+          <div class="status @(pmDec.Ok ? "ok" : "bad")" role="@(pmDec.Ok ? "status" : "alert")">@pmDec.Message</div>
+        </div>
+      </div>
+    </section>
+  }
+  else if (_activeTab == 2)
+  {
+    <section id="panel-2" class="panel" role="tabpanel" aria-labelledby="tab-2">
+      <h2><code>MultiFrame</code> Batcher &amp; Two-Pass Validator</h2>
+      <p class="subtitle">Format: <code>[u8 opCode][u16 len1][subframe1][u16 len2][subframe2]...</code> — both <code>Decode</code> and <code>TryDecode</code> reject the entire batch with zero callbacks if any trailing subframe is malformed.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Subframes (hex)</h3>
+          <div class="checkbox-row">
+            <input id="mf-nonzero" type="checkbox" @bind="_mfRequireNonZero" />
+            <label for="mf-nonzero">Require non-zero first byte (opcode)</label>
+          </div>
+          @for (int i = 0; i < _subframes.Count; i++)
+          {
+            int idx = i;
+            <div class="subframe-row">
+              <input aria-label="Subframe @(idx + 1) hex" @bind="_subframes[idx]" @bind:event="oninput" />
+              <button type="button" class="action danger" @onclick="() => RemoveSubframe(idx)" disabled="@(_subframes.Count <= 1)">Remove</button>
+            </div>
+          }
+          <div class="btn-row">
+            <button type="button" class="action" @onclick='() => _subframes.Add("01 99")'>+ Add Subframe</button>
+          </div>
+          @{ var mfEnc = EncodeMultiFrame(); }
+          @if (mfEnc.Ok)
+          {
+            <div class="hex-box">@HexHelpers.ToSpacedHex(mfEnc.Bytes)</div>
+            <div class="status ok">Encoded @mfEnc.Bytes.Length byte(s) across @_subframes.Count subframe(s).</div>
+            <div class="btn-row">
+              <button type="button" class="action primary" @onclick="() => _mfHex = HexHelpers.ToSpacedHex(mfEnc.Bytes)">Load into Decoder →</button>
+            </div>
+          }
+          else
+          {
+            <div class="status bad" role="alert">@mfEnc.Error</div>
+          }
+        </div>
+
+        <div class="card">
+          <h3>Decode Untrusted Batch</h3>
+          <div class="field">
+            <label for="mf-hex">Batch frame hex</label>
+            <input id="mf-hex" @bind="_mfHex" @bind:event="oninput" />
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action" @onclick='() => _mfHex = "7F 06 00 10 2A 00 17 0E 01 02 00 01 99"'>Valid Batch</button>
+            <button type="button" class="action danger" @onclick='() => _mfHex = "7F 02 00 10 AA 0A 00 20 BB"'>Truncated 2nd Subframe</button>
+            <button type="button" class="action danger" @onclick='() => _mfHex = "7F 02 00 00 AA"'>Zero Subframe OpCode</button>
+          </div>
+          @{ var mfDec = DecodeMultiFrameHex(); }
+          <div class="status @(mfDec.Ok ? "ok" : "bad")" role="@(mfDec.Ok ? "status" : "alert")">@mfDec.Summary</div>
+          @if (mfDec.Subframes.Count > 0)
+          {
+            <ul class="log-list">
+              @for (int i = 0; i < mfDec.Subframes.Count; i++)
+              {
+                <li>Subframe #@(i + 1) (@mfDec.Subframes[i].Length B): @HexHelpers.ToSpacedHex(mfDec.Subframes[i])</li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    </section>
+  }
+  else if (_activeTab == 3)
+  {
+    <section id="panel-3" class="panel" role="tabpanel" aria-labelledby="tab-3">
+      <h2><code>CompressedFrame</code> (Brotli) &amp; Zip-Bomb Guard</h2>
+      <p class="subtitle">Format: <code>[u8 0x7E][u32 rawLenLE][brotli bytes]</code>. <code>TryDecodeToArray</code> starts pooled scratch buffers at ≤64 KiB, clears on return, and rejects forged oversized headers immediately.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Compress Payload</h3>
+          <div class="field">
+            <label for="cf-text">UTF-8 payload</label>
+            <textarea id="cf-text" @bind="_cfText" @bind:event="oninput"></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="cf-qual">Quality (0..11)</label>
+              <input id="cf-qual" type="number" min="0" max="11" @bind="_cfQuality" />
+            </div>
+            <div class="field">
+              <label for="cf-win">Window (10..24)</label>
+              <input id="cf-win" type="number" min="10" max="24" @bind="_cfWindow" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action" @onclick="LoadRepeatedSnapshot">Load 3 KB Tile Snapshot</button>
+            <button type="button" class="action" @onclick='() => _cfText = ""'>Empty (5-byte wire)</button>
+          </div>
+          @{ var cfEnc = EncodeCompressed(); }
+          @if (cfEnc.Ok)
+          {
+            <div class="hex-box">@HexHelpers.ToSpacedHex(cfEnc.Bytes.AsSpan(0, Math.Min(cfEnc.Bytes.Length, 48)))@(cfEnc.Bytes.Length > 48 ? " …" : "")</div>
+            <div class="status ok">Raw: @cfEnc.RawLen B → Wire: @cfEnc.Bytes.Length B (@cfEnc.Ratio.ToString("F1")%) — exact round-trip: @cfEnc.RoundTripOk</div>
+            <div class="btn-row">
+              <button type="button" class="action primary" @onclick="() => _cfHex = HexHelpers.ToSpacedHex(cfEnc.Bytes)">Send to Guarded Decoder →</button>
+            </div>
+          }
+          else
+          {
+            <div class="status bad" role="alert">@cfEnc.Error</div>
+          }
+        </div>
+
+        <div class="card">
+          <h3>Guarded Decode</h3>
+          <div class="field">
+            <label for="cf-cap">maxDecompressedBytes</label>
+            <input id="cf-cap" type="number" min="-1" max="1048576" @bind="_cfCap" />
+          </div>
+          <div class="field">
+            <label for="cf-hex">Frame hex</label>
+            <textarea id="cf-hex" @bind="_cfHex" @bind:event="oninput"></textarea>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action danger" @onclick="LoadForgedZipBomb">Test 5-byte Forged 500 MB Header</button>
+            <button type="button" class="action danger" @onclick='() => _cfHex = "7E 00 00 00 00 FF"'>Empty + Trailing Garbage</button>
+          </div>
+          @{ var cfDec = DecodeCompressedHex(); }
+          <div class="status @(cfDec.Ok ? "ok" : "bad")" role="@(cfDec.Ok ? "status" : "alert")">@cfDec.Message</div>
+        </div>
+      </div>
+    </section>
+  }
+  else
+  {
+    <section id="panel-4" class="panel" role="tabpanel" aria-labelledby="tab-4">
+      <h2><code>SeqWindow</code> Replay Grid &amp; <code>TimeSync</code> Estimator</h2>
+      <p class="subtitle">Test wrap-safe 16-bit sequence numbers and half-RTT clock offset math with outlier rejection.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3><code>SeqWindow</code> (windowSize=64, maxForwardJump=2048)</h3>
+          <div class="btn-row">
+            <input aria-label="Incoming sequence number" type="number" min="0" max="65535" style="width:110px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:0.35rem 0.5rem;font-family:var(--mono);" @bind="_seqInput" />
+            <button type="button" class="action primary" @onclick="() => SendSeq(_seqInput)">Send seq</button>
+            <button type="button" class="action" @onclick="RunWrapPreset">Run Wrap Preset</button>
+            <button type="button" class="action danger" @onclick="ResetSeqWindow">Reset</button>
+          </div>
+          <p class="muted">
+            Initialized: <strong>@_window.IsInitialized</strong> · MaxAccepted: <strong>@_window.MaxAccepted</strong> · LastReject: <strong>@_window.LastRejectReason</strong>
+          </p>
+          <div class="seq-grid" aria-label="64-slot sequence bitmap">
+            @for (int offset = 0; offset < 64; offset++)
+            {
+              ushort slotSeq = unchecked((ushort)(_window.MaxAccepted - offset));
+              bool isMax = _window.IsInitialized && offset == 0;
+              bool isSeen = _seenOffsets.Contains(slotSeq) && _window.IsInitialized;
+              <span class="seq-cell @(isMax ? "max" : isSeen ? "seen" : "")" title="seq @slotSeq">@slotSeq</span>
+            }
+          </div>
+          <ul class="log-list">
+            @foreach (var entry in _seqLog)
+            {
+              <li>@entry</li>
+            }
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3><code>TimeSync</code> (16-bit Half-RTT Offset)</h3>
+          <div class="field">
+            <label for="ts-maxrtt">maxRttMs (0..65534)</label>
+            <input id="ts-maxrtt" type="number" min="0" max="65534" @bind="_tsMaxRtt" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ts-sent">sentAtMs (client)</label>
+              <input id="ts-sent" type="number" @bind="_tsSent" />
+            </div>
+            <div class="field">
+              <label for="ts-recv">receivedAtMs (client)</label>
+              <input id="ts-recv" type="number" @bind="_tsRecv" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="ts-srv">serverTime16 (u16 ms echoed by server)</label>
+            <input id="ts-srv" type="number" min="0" max="65535" @bind="_tsServer16" />
+          </div>
+          <div class="btn-row">
+            <button type="button" class="action primary" @onclick="ApplyHandshake">Apply Handshake</button>
+            <button type="button" class="action" @onclick="LoadWrapHandshake">Load Wrap +500 ms</button>
+            <button type="button" class="action danger" @onclick="LoadOutlierHandshake">Load 10s Outlier</button>
+            <button type="button" class="action danger" @onclick="LoadModWrapHandshake">Load -32768 / 30s RTT</button>
+          </div>
+          <div class="status @(_tsStatusOk ? "ok" : "bad")" role="status">@_tsStatus</div>
+          <p class="muted">
+            Current <code>DeltaMs</code>: <strong>@_timeSync.DeltaMs ms</strong> (strictly in <code>[-32768, +32767]</code>) · <code>ServerNow16</code>: <strong>@_timeSync.ServerNow16</strong>
+          </p>
+        </div>
+      </div>
+    </section>
+  }
+
+  <footer>
+    <span>Powered directly by <strong>PGG.Net.Wire</strong> (zero external NuGet dependencies in core library).</span>
+    <span><a href="https://github.com/MeRideBike/pgg-net-wire/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a> · <a href="https://github.com/MeRideBike/pgg-net-wire/blob/main/SECURITY.md">Security</a></span>
+  </footer>
+</div>
+
+@code {
+    private readonly record struct PlayerMove(ushort Sequence, int DeltaX, int DeltaY, bool Sprinting);
+
+    private sealed class PlayerMoveCodec : IPacketCodec<PlayerMove>
+    {
+        public byte OpCode => 0x10;
+
+        public int Encode(Span<byte> destination, in PlayerMove message)
+        {
+            var w = new PacketWriter(destination);
+            w.WriteByte(OpCode);
+            w.WriteUInt16(message.Sequence);
+            w.WriteVarInt32(message.DeltaX);
+            w.WriteVarInt32(message.DeltaY);
+            w.WriteBool(message.Sprinting);
+            return w.Written;
+        }
+
+        public bool TryDecode(ReadOnlySpan<byte> source, out PlayerMove message)
+        {
+            var r = new PacketReader(source);
+            if (!r.TryReadByte(out var op) || op != OpCode ||
+                !r.TryReadUInt16(out var seq) ||
+                !r.TryReadVarInt32(out var dx) ||
+                !r.TryReadVarInt32(out var dy) ||
+                !r.TryReadBool(out var sprint) ||
+                r.Remaining != 0)
+            {
+                message = default;
+                return false;
+            }
+            message = new PlayerMove(seq, dx, dy, sprint);
+            return true;
+        }
+    }
+
+    private int _activeTab;
+
+    // Tab 1: VarInt / ZigZag
+    private string _varIntKind = "VarInt32";
+    private string _varIntInput = "-12";
+    private string _varIntHex = "17";
+
+    private bool TryEncodeVarInt(out byte[] bytes, out string note, out string error)
+    {
+        bytes = [];
+        note = string.Empty;
+        error = string.Empty;
+        Span<byte> buf = stackalloc byte[16];
+        var w = new PacketWriter(buf);
+
+        switch (_varIntKind)
+        {
+            case "VarInt32":
+                if (!int.TryParse(_varIntInput, out int i32)) { error = "Enter a valid Int32 (-2147483648..2147483647)."; return false; }
+                w.WriteVarInt32(i32);
+                note = $"ZigZag32 = {ZigZag.Encode32(i32)}";
+                break;
+            case "VarUInt32":
+                if (!uint.TryParse(_varIntInput, out uint u32)) { error = "Enter a valid UInt32 (0..4294967295)."; return false; }
+                w.WriteVarUInt32(u32);
+                note = "Unsigned minimal LEB128";
+                break;
+            case "VarInt64":
+                if (!long.TryParse(_varIntInput, out long i64)) { error = "Enter a valid Int64."; return false; }
+                w.WriteVarInt64(i64);
+                note = $"ZigZag64 = {ZigZag.Encode64(i64)}";
+                break;
+            case "VarUInt64":
+                if (!ulong.TryParse(_varIntInput, out ulong u64)) { error = "Enter a valid UInt64."; return false; }
+                w.WriteVarUInt64(u64);
+                note = "Unsigned minimal LEB128";
+                break;
+            case "ZigZag16":
+                if (!short.TryParse(_varIntInput, out short i16)) { error = "Enter a valid Int16 (-32768..32767)."; return false; }
+                uint zz16 = ZigZag.Encode16(i16);
+                w.WriteUInt16((ushort)zz16);
+                note = $"ZigZag16 = {zz16} (little-endian u16)";
+                break;
+            default:
+                error = "Unknown encoding.";
+                return false;
+        }
+
+        bytes = w.WrittenSpan.ToArray();
+        return true;
+    }
+
+    private (bool Ok, string Message) DecodeVarIntHex()
+    {
+        if (!HexHelpers.TryParseHex(_varIntHex, out var data, out var err))
+            return (false, err);
+        if (data.Length == 0)
+            return (false, "Enter one or more hex bytes to decode.");
+
+        var r = new PacketReader(data);
+        switch (_varIntKind)
+        {
+            case "VarInt32":
+                if (!r.TryReadVarInt32(out int i32))
+                    return (false, $"Rejected (non-canonical, overflow, or truncated). Reader rewound to Position={r.Position}.");
+                return (true, $"Decoded VarInt32 = {i32} (consumed {r.Consumed}/{data.Length} byte(s))");
+            case "VarUInt32":
+                if (!r.TryReadVarUInt32(out uint u32))
+                    return (false, $"Rejected (non-canonical, overflow, or truncated). Reader rewound to Position={r.Position}.");
+                return (true, $"Decoded VarUInt32 = {u32} (consumed {r.Consumed}/{data.Length} byte(s))");
+            case "VarInt64":
+                if (!r.TryReadVarInt64(out long i64))
+                    return (false, $"Rejected (non-canonical, overflow, or truncated). Reader rewound to Position={r.Position}.");
+                return (true, $"Decoded VarInt64 = {i64} (consumed {r.Consumed}/{data.Length} byte(s))");
+            case "VarUInt64":
+                if (!r.TryReadVarUInt64(out ulong u64))
+                    return (false, $"Rejected (non-canonical, overflow, or truncated). Reader rewound to Position={r.Position}.");
+                return (true, $"Decoded VarUInt64 = {u64} (consumed {r.Consumed}/{data.Length} byte(s))");
+            case "ZigZag16":
+                if (!r.TryReadUInt16(out ushort raw16))
+                    return (false, $"Need 2 bytes for ZigZag16 u16 LE. Reader rewound to Position={r.Position}.");
+                return (true, $"Decoded ZigZag16 = {ZigZag.Decode16(raw16)} (from {raw16}, consumed {r.Consumed}/{data.Length} byte(s))");
+            default:
+                return (false, "Unknown encoding.");
+        }
+    }
+
+    // Tab 2: PlayerMove codec
+    private readonly PlayerMoveCodec _pmCodec = new();
+    private int _pmSeq = 42;
+    private int _pmDx = -12;
+    private int _pmDy = 7;
+    private bool _pmSprint = true;
+    private string _pmHex = "10 2A 00 17 0E 01";
+
+    private byte[] EncodePlayerMove()
+    {
+        Span<byte> buf = stackalloc byte[32];
+        ushort seq = (ushort)Math.Clamp(_pmSeq, 0, ushort.MaxValue);
+        var msg = new PlayerMove(seq, _pmDx, _pmDy, _pmSprint);
+        int len = _pmCodec.Encode(buf, in msg);
+        return buf.Slice(0, len).ToArray();
+    }
+
+    private (bool Ok, string Message) DecodePlayerMoveHex()
+    {
+        if (!HexHelpers.TryParseHex(_pmHex, out var data, out var err))
+            return (false, err);
+        if (!_pmCodec.TryDecode(data, out var msg))
+            return (false, "Rejected by PlayerMoveCodec.TryDecode (wrong opcode, truncated, invalid bool/varint, or trailing bytes).");
+        return (true, $"Decoded: Sequence={msg.Sequence}, DeltaX={msg.DeltaX}, DeltaY={msg.DeltaY}, Sprinting={msg.Sprinting}");
+    }
+
+    // Tab 3: MultiFrame
+    private bool _mfRequireNonZero = true;
+    private readonly List<string> _subframes = ["10 2A 00 17 0E 01", "01 99"];
+    private string _mfHex = "7F 06 00 10 2A 00 17 0E 01 02 00 01 99";
+
+    private void RemoveSubframe(int index)
+    {
+        if (_subframes.Count > 1 && index >= 0 && index < _subframes.Count)
+            _subframes.RemoveAt(index);
+    }
+
+    private (bool Ok, byte[] Bytes, string Error) EncodeMultiFrame()
+    {
+        var list = new List<ReadOnlyMemory<byte>>(_subframes.Count);
+        int totalCap = 1;
+        for (int i = 0; i < _subframes.Count; i++)
+        {
+            if (!HexHelpers.TryParseHex(_subframes[i], out var sf, out var err))
+                return (false, [], $"Subframe #{i + 1}: {err}");
+            list.Add(sf);
+            totalCap += 2 + sf.Length;
+        }
+
+        byte[] buf = new byte[Math.Max(16, totalCap)];
+        if (!MultiFrame.TryEncode(buf, list.ToArray(), out int written, requireNonZeroFirstByte: _mfRequireNonZero))
+            return (false, [], "Rejected by MultiFrame.TryEncode (subframes must be 1..65535 bytes with non-zero opcode when enabled).");
+
+        return (true, buf.AsSpan(0, written).ToArray(), string.Empty);
+    }
+
+    private (bool Ok, string Summary, List<byte[]> Subframes) DecodeMultiFrameHex()
+    {
+        var decoded = new List<byte[]>();
+        if (!HexHelpers.TryParseHex(_mfHex, out var data, out var err))
+            return (false, err, decoded);
+
+        bool ok = MultiFrame.TryDecode(data, sf => decoded.Add(sf.ToArray()), out int count, requireNonZeroFirstByte: _mfRequireNonZero);
+        if (!ok)
+            return (false, "Rejected by two-pass validation (0 callbacks invoked).", []);
+
+        return (true, $"Decoded {count} subframe(s) cleanly.", decoded);
+    }
+
+    // Tab 4: CompressedFrame
+    private string _cfText = string.Concat(Enumerable.Repeat("grass:12,stone:4,water:9;", 40));
+    private int _cfQuality = 4;
+    private int _cfWindow = 22;
+    private int _cfCap = 65_536;
+    private string _cfHex = "7E 00 65 CD 1D";
+
+    private void LoadRepeatedSnapshot() =>
+        _cfText = string.Concat(Enumerable.Repeat("grass:12,stone:4,water:9;", 120));
+
+    private void LoadForgedZipBomb()
+    {
+        byte[] forged = new byte[5];
+        forged[0] = CompressedFrame.DefaultOpCode;
+        BinaryPrimitives.WriteUInt32LittleEndian(forged.AsSpan(1), 500_000_000u);
+        _cfCap = 65_536;
+        _cfHex = HexHelpers.ToSpacedHex(forged);
+    }
+
+    private (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) EncodeCompressed()
+    {
+        byte[] raw = Encoding.UTF8.GetBytes(_cfText ?? string.Empty);
+        if (raw.Length > 256 * 1024)
+            return (false, [], raw.Length, 0, false, "Playground caps input at 256 KiB.");
+
+        int cap = BrotliEncoder.GetMaxCompressedLength(raw.Length) + 5;
+        byte[] wire = new byte[Math.Max(16, cap)];
+        if (!CompressedFrame.TryEncode(wire, raw, out int written, quality: _cfQuality, window: _cfWindow))
+            return (false, [], raw.Length, 0, false, "TryEncode returned false (check quality 0..11 and window 10..24).");
+
+        byte[] sliced = wire.AsSpan(0, written).ToArray();
+        bool rt = CompressedFrame.TryDecodeToArray(sliced, out byte[] back, maxDecompressedBytes: Math.Max(1, raw.Length))
+            && back.AsSpan().SequenceEqual(raw);
+        double ratio = raw.Length == 0 ? 100.0 : (double)written / raw.Length * 100.0;
+        return (true, sliced, raw.Length, ratio, rt, string.Empty);
+    }
+
+    private (bool Ok, string Message) DecodeCompressedHex()
+    {
+        if (!HexHelpers.TryParseHex(_cfHex, out var data, out var err))
+            return (false, err);
+
+        if (!CompressedFrame.TryDecodeToArray(data, out byte[] decoded, maxDecompressedBytes: _cfCap))
+            return (false, $"Rejected (wrong opcode, over maxDecompressedBytes={_cfCap}, truncated, corrupt, or trailing bytes). No full-size buffer allocated.");
+
+        string preview = Encoding.UTF8.GetString(decoded.AsSpan(0, Math.Min(decoded.Length, 120)));
+        return (true, $"Accepted {decoded.Length} byte(s). Preview: \"{preview}\"{(decoded.Length > 120 ? "…" : "")}");
+    }
+
+    // Tab 5: SeqWindow & TimeSync
+    private SeqWindow _window = new(windowSize: 64, initial: 0, maxForwardJump: 2048);
+    private readonly HashSet<ushort> _seenOffsets = [];
+    private readonly List<string> _seqLog = [];
+    private int _seqInput = 65534;
+
+    private void SendSeq(int rawSeq)
+    {
+        ushort seq = (ushort)Math.Clamp(rawSeq, 0, ushort.MaxValue);
+        bool ok = _window.TryAccept(seq, out bool buffered);
+        if (ok)
+        {
+            _seenOffsets.Add(seq);
+            _seenOffsets.RemoveWhere(s => SequenceMath.ForwardDiff16(_window.MaxAccepted, s) <= -64 || SequenceMath.ForwardDiff16(_window.MaxAccepted, s) > 0);
+        }
+        string msg = ok
+            ? $"seq={seq,5} -> accepted ({(buffered ? "out-of-order" : "new max")})"
+            : $"seq={seq,5} -> rejected ({_window.LastRejectReason})";
+        _seqLog.Insert(0, msg);
+        if (_seqLog.Count > 24)
+            _seqLog.RemoveAt(_seqLog.Count - 1);
+    }
+
+    private void RunWrapPreset()
+    {
+        ResetSeqWindow();
+        foreach (ushort s in new ushort[] { 65534, 65535, 1, 0, 65535, 4000, 60000 })
+            SendSeq(s);
+    }
+
+    private void ResetSeqWindow()
+    {
+        _window = new SeqWindow(windowSize: 64, initial: 0, maxForwardJump: 2048);
+        _seenOffsets.Clear();
+        _seqLog.Clear();
+    }
+
+    private TimeSync _timeSync = new(maxRttMs: 5_000);
+    private int _tsMaxRtt = 5_000;
+    private long _tsSent = 10_000;
+    private long _tsRecv = 10_040;
+    private int _tsServer16 = 10_520;
+    private bool _tsStatusOk = true;
+    private string _tsStatus = "Click Apply Handshake or choose a preset.";
+
+    private void ApplyHandshake()
+    {
+        try
+        {
+            var next = new TimeSync(maxRttMs: _tsMaxRtt);
+            bool ok = next.UpdateFromHandshake(
+                serverTime16: (ushort)Math.Clamp(_tsServer16, 0, ushort.MaxValue),
+                clientTimeSent16: SequenceMath.Ms16(_tsSent),
+                sentAtMs: _tsSent,
+                receivedAtMs: _tsRecv);
+            if (ok)
+            {
+                _timeSync = next;
+                _tsStatusOk = true;
+                _tsStatus = $"Accepted: RTT={unchecked((ulong)_tsRecv - (ulong)_tsSent)} ms, DeltaMs={_timeSync.DeltaMs} ms.";
+            }
+            else
+            {
+                _tsStatusOk = false;
+                _tsStatus = $"Rejected sample (negative RTT or RTT > maxRttMs={_tsMaxRtt}). Previous DeltaMs={_timeSync.DeltaMs} ms unchanged.";
+            }
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            _tsStatusOk = false;
+            _tsStatus = ex.Message;
+        }
+    }
+
+    private void LoadWrapHandshake()
+    {
+        _tsMaxRtt = 5_000;
+        _tsSent = 65_500;
+        _tsRecv = 65_540;
+        _tsServer16 = 484; // (484 - 65500) mod 65536 = +520 -> minus 20 ms half-RTT = +500 ms
+        ApplyHandshake();
+    }
+
+    private void LoadOutlierHandshake()
+    {
+        _tsMaxRtt = 5_000;
+        _tsSent = 10_000;
+        _tsRecv = 20_000;
+        _tsServer16 = 9_999;
+        ApplyHandshake();
+    }
+
+    private void LoadModWrapHandshake()
+    {
+        _tsMaxRtt = 30_000;
+        _tsSent = 32_768;
+        _tsRecv = 62_768;
+        _tsServer16 = 0; // delta=-32768, halfRtt=15000 -> wrapped mod 65536 = +17768 ms
+        ApplyHandshake();
+    }
+}
