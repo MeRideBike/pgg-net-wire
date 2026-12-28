@@ -6,8 +6,17 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
+env:
+  CI: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
 
 jobs:
   build-and-test:
@@ -23,15 +32,38 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Restore
         run: dotnet restore PGG.Net.Wire.sln
+      - name: Check for vulnerable packages
+        shell: bash
+        run: |
+          output="$(dotnet list PGG.Net.Wire.sln package --vulnerable --include-transitive)"
+          echo "$output"
+          if echo "$output" | grep -qi "has the following vulnerable packages"; then
+            echo "::error::Vulnerable NuGet package(s) detected."
+            exit 1
+          fi
       - name: Build
         run: dotnet build PGG.Net.Wire.sln --no-restore --configuration Release --warnaserror
       - name: Test
         run: dotnet test PGG.Net.Wire.sln --no-build --configuration Release --verbosity normal
-      - name: Pack NuGet
+      - name: Pack NuGet and symbols
         if: matrix.os == 'ubuntu-latest'
         run: dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --warnaserror --output ./artifacts
+      - name: Verify package contents
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          nupkg="$(ls artifacts/*.nupkg)"
+          snupkg="$(ls artifacts/*.snupkg)"
+          test -f "$nupkg" && test -f "$snupkg"
+          entries="$(unzip -Z1 "$nupkg")"
+          echo "$entries"
+          for req in LICENSE NOTICE README.md; do
+            echo "$entries" | grep -qx "$req" || { echo "::error::Missing $req in $nupkg"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-latest'
         with:
-          name: pgg-net-wire-nupkg
-          path: artifacts/*.nupkg
+          name: pgg-net-wire-packages
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg

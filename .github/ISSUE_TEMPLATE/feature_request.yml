@@ -1,0 +1,37 @@
+name: Feature Request
+description: Propose a new wire primitive, API improvement, or performance enhancement.
+title: "feat: "
+labels: [ "enhancement" ]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What real-time networking or binary framing problem does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or behavior
+      description: Sketch method signatures, wire format, and boundary/error semantics.
+      render: csharp
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Why doesn't an existing PGG.Net.Wire type or BCL primitive already cover this?
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Design constraint check
+      options:
+        - label: Keeps PGG.Net.Wire at zero external NuGet dependencies (.NET 8 BCL only).
+          required: true
+        - label: Preserves zero-allocation hot-path friendliness and non-throwing Try* parsing for untrusted input.
+          required: false

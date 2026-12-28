@@ -4,15 +4,23 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <Version>0.1.0</Version>
     <Authors>Luci (Pretty Good Games Studio)</Authors>
     <Company>Pretty Good Games Studio</Company>
     <Copyright>Copyright (c) 2026 Luci / Pretty Good Games Studio</Copyright>
     <PackageLicenseExpression>PolyForm-Noncommercial-1.0.0</PackageLicenseExpression>
     <PackageTags>networking;binary-protocol;zero-allocation;span;varint;zigzag;gamedev;realtime;seqwindow</PackageTags>
+    <PackageProjectUrl>https://github.com/MeRideBike/pgg-net-wire</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/MeRideBike/pgg-net-wire.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <Version>0.1.0</Version>
+    <RepositoryBranch>main</RepositoryBranch>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 </Project>

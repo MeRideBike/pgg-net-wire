@@ -1,0 +1,79 @@
+name: Bug Report
+description: Report a defect, overflow, unexpected exception, or regression in PGG.Net.Wire.
+title: "bug: "
+labels: [ "bug", "triage" ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug!
+        **Security notice:** If this is a security vulnerability (DoS, OOB read/write, replay bypass, unbounded allocation), do **not** open a public issue — submit it via [GitHub Private Vulnerability Reporting](https://github.com/MeRideBike/pgg-net-wire/security/advisories/new).
+
+  - type: input
+    id: version
+    attributes:
+      label: Package version / commit SHA
+      placeholder: "e.g. 0.1.0 or 76d0ad7"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Runtime & OS
+      placeholder: "e.g. .NET 8.0.16, Windows 11 x64 / Ubuntu 24.04 x64"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - PacketWriter
+        - PacketReader
+        - ZigZag
+        - MultiFrame
+        - CompressedFrame
+        - SeqWindow
+        - SequenceMath
+        - TimeSync
+        - PooledBuffer
+        - IPacketCodec
+        - Build / Packaging / CI
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and its impact.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Paste failing input bytes, snippet, or unit test.
+      render: csharp
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submission checklist
+      options:
+        - label: I confirmed this is not a security vulnerability requiring private disclosure.
+          required: true
+        - label: I searched existing issues to avoid duplicates.
+          required: true

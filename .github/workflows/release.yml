@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CI: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify tag matches Directory.Build.props version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          tag_version="${tag#v}"
+          props_version="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' Directory.Build.props | head -n1)"
+          if [ -z "$props_version" ]; then
+            echo "::error::Could not read <Version> from Directory.Build.props"
+            exit 1
+          fi
+          if [ "$tag_version" != "$props_version" ]; then
+            echo "::error::Tag version '$tag_version' does not match Directory.Build.props <Version> '$props_version'"
+            exit 1
+          fi
+          echo "Verified release version: $tag_version"
+      - name: Restore
+        run: dotnet restore PGG.Net.Wire.sln
+      - name: Build
+        run: dotnet build PGG.Net.Wire.sln --no-restore --configuration Release --warnaserror
+      - name: Test
+        run: dotnet test PGG.Net.Wire.sln --no-build --configuration Release --verbosity normal
+      - name: Pack NuGet and symbols
+        run: dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --warnaserror --output ./artifacts
+      - name: Verify package contents and generate checksums
+        shell: bash
+        run: |
+          cd artifacts
+          nupkg="$(ls *.nupkg)"
+          snupkg="$(ls *.snupkg)"
+          entries="$(unzip -Z1 "$nupkg")"
+          for req in LICENSE NOTICE README.md; do
+            echo "$entries" | grep -qx "$req" || { echo "::error::Missing $req in $nupkg"; exit 1; }
+          done
+          sha256sum "$nupkg" "$snupkg" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          extra_args=()
+          if [[ "$tag" == *-* ]]; then
+            extra_args+=(--prerelease)
+          fi
+          gh release create "$tag" \
+            artifacts/*.nupkg \
+            artifacts/*.snupkg \
+            artifacts/SHA256SUMS.txt \
+            --verify-tag \
+            --title "$tag" \
+            --generate-notes \
+            "${extra_args[@]}"
