@@ -44,6 +44,14 @@
           {
             "context": "build-and-test (windows-latest)",
             "integration_id": 15368
+          },
+          {
+            "context": "Analyze (actions)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Analyze (csharp)",
+            "integration_id": 15368
           }
         ]
       }
