@@ -36,7 +36,7 @@ internal static class HexHelpers
         {
             if (c is ' ' or '\t' or '\r' or '\n' or '-' or ',' or ':')
                 continue;
-            if (!Uri.IsHexDigit(c))
+            if (!char.IsAsciiHexDigit(c))
             {
                 error = $"Invalid hex character '{c}'.";
                 return false;

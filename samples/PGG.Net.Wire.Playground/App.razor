@@ -16,12 +16,13 @@
     </nav>
   </header>
 
+  <main>
   <div class="tabs" role="tablist" aria-label="Wire primitive tools">
-    <button type="button" id="tab-0" class="tab-btn" role="tab" aria-selected="@(_activeTab == 0)" aria-controls="panel-0" @onclick="() => _activeTab = 0">1. VarInt &amp; ZigZag</button>
-    <button type="button" id="tab-1" class="tab-btn" role="tab" aria-selected="@(_activeTab == 1)" aria-controls="panel-1" @onclick="() => _activeTab = 1">2. Codec Inspector</button>
-    <button type="button" id="tab-2" class="tab-btn" role="tab" aria-selected="@(_activeTab == 2)" aria-controls="panel-2" @onclick="() => _activeTab = 2">3. MultiFrame Batcher</button>
-    <button type="button" id="tab-3" class="tab-btn" role="tab" aria-selected="@(_activeTab == 3)" aria-controls="panel-3" @onclick="() => _activeTab = 3">4. Brotli &amp; Zip-Bomb</button>
-    <button type="button" id="tab-4" class="tab-btn" role="tab" aria-selected="@(_activeTab == 4)" aria-controls="panel-4" @onclick="() => _activeTab = 4">5. SeqWindow &amp; TimeSync</button>
+    <button type="button" id="tab-0" class="tab-btn" role="tab" @ref="_tabRefs[0]" tabindex="@(_activeTab == 0 ? 0 : -1)" aria-selected="@(_activeTab == 0 ? "true" : "false")" aria-controls="panel-0" @onclick="() => _activeTab = 0" @onkeydown="e => OnTabKeyDownAsync(e, 0)">1. VarInt &amp; ZigZag</button>
+    <button type="button" id="tab-1" class="tab-btn" role="tab" @ref="_tabRefs[1]" tabindex="@(_activeTab == 1 ? 0 : -1)" aria-selected="@(_activeTab == 1 ? "true" : "false")" aria-controls="panel-1" @onclick="() => _activeTab = 1" @onkeydown="e => OnTabKeyDownAsync(e, 1)">2. Codec Inspector</button>
+    <button type="button" id="tab-2" class="tab-btn" role="tab" @ref="_tabRefs[2]" tabindex="@(_activeTab == 2 ? 0 : -1)" aria-selected="@(_activeTab == 2 ? "true" : "false")" aria-controls="panel-2" @onclick="() => _activeTab = 2" @onkeydown="e => OnTabKeyDownAsync(e, 2)">3. MultiFrame Batcher</button>
+    <button type="button" id="tab-3" class="tab-btn" role="tab" @ref="_tabRefs[3]" tabindex="@(_activeTab == 3 ? 0 : -1)" aria-selected="@(_activeTab == 3 ? "true" : "false")" aria-controls="panel-3" @onclick="() => _activeTab = 3" @onkeydown="e => OnTabKeyDownAsync(e, 3)">4. Brotli &amp; Zip-Bomb</button>
+    <button type="button" id="tab-4" class="tab-btn" role="tab" @ref="_tabRefs[4]" tabindex="@(_activeTab == 4 ? 0 : -1)" aria-selected="@(_activeTab == 4 ? "true" : "false")" aria-controls="panel-4" @onclick="() => _activeTab = 4" @onkeydown="e => OnTabKeyDownAsync(e, 4)">5. SeqWindow &amp; TimeSync</button>
   </div>
 
   @if (_activeTab == 0)
@@ -167,7 +168,7 @@
             int idx = i;
             <div class="subframe-row">
               <input aria-label="Subframe @(idx + 1) hex" @bind="_subframes[idx]" @bind:event="oninput" />
-              <button type="button" class="action danger" @onclick="() => RemoveSubframe(idx)" disabled="@(_subframes.Count <= 1)">Remove</button>
+              <button type="button" class="action danger" aria-label="Remove subframe @(idx + 1)" @onclick="() => RemoveSubframe(idx)" disabled="@(_subframes.Count <= 1)">Remove</button>
             </div>
           }
           <div class="btn-row">
@@ -223,8 +224,8 @@
         <div class="card">
           <h3>Compress Payload</h3>
           <div class="field">
-            <label for="cf-text">UTF-8 payload</label>
-            <textarea id="cf-text" @bind="_cfText" @bind:event="oninput"></textarea>
+            <label for="cf-text">UTF-8 payload (updates on blur, Enter, or Compress)</label>
+            <textarea id="cf-text" @bind="_cfText"></textarea>
           </div>
           <div class="grid-2">
             <div class="field">
@@ -237,10 +238,11 @@
             </div>
           </div>
           <div class="btn-row">
+            <button type="button" class="action primary" @onclick="RecomputeCompressed">Compress</button>
             <button type="button" class="action" @onclick="LoadRepeatedSnapshot">Load 3 KB Tile Snapshot</button>
-            <button type="button" class="action" @onclick='() => _cfText = ""'>Empty (5-byte wire)</button>
+            <button type="button" class="action" @onclick='() => { _cfText = ""; RecomputeCompressed(); }'>Empty (5-byte wire)</button>
           </div>
-          @{ var cfEnc = EncodeCompressed(); }
+          @{ var cfEnc = GetCompressedResult(); }
           @if (cfEnc.Ok)
           {
             <div class="hex-box">@HexHelpers.ToSpacedHex(cfEnc.Bytes.AsSpan(0, Math.Min(cfEnc.Bytes.Length, 48)))@(cfEnc.Bytes.Length > 48 ? " …" : "")</div>
@@ -298,7 +300,8 @@
               ushort slotSeq = unchecked((ushort)(_window.MaxAccepted - offset));
               bool isMax = _window.IsInitialized && offset == 0;
               bool isSeen = _seenOffsets.Contains(slotSeq) && _window.IsInitialized;
-              <span class="seq-cell @(isMax ? "max" : isSeen ? "seen" : "")" title="seq @slotSeq">@slotSeq</span>
+              string state = isMax ? "max accepted" : isSeen ? "seen" : "unseen";
+              <span class="seq-cell @(isMax ? "max" : isSeen ? "seen" : "")" title="seq @slotSeq — @state" aria-label="seq @slotSeq (@state)">@slotSeq</span>
             }
           </div>
           <ul class="log-list">
@@ -335,7 +338,7 @@
             <button type="button" class="action danger" @onclick="LoadOutlierHandshake">Load 10s Outlier</button>
             <button type="button" class="action danger" @onclick="LoadModWrapHandshake">Load -32768 / 30s RTT</button>
           </div>
-          <div class="status @(_tsStatusOk ? "ok" : "bad")" role="status">@_tsStatus</div>
+          <div class="status @(_tsStatusOk ? "ok" : "bad")" role="@(_tsStatusOk ? "status" : "alert")">@_tsStatus</div>
           <p class="muted">
             Current <code>DeltaMs</code>: <strong>@_timeSync.DeltaMs ms</strong> (strictly in <code>[-32768, +32767]</code>) · <code>ServerNow16</code>: <strong>@_timeSync.ServerNow16</strong>
           </p>
@@ -343,6 +346,7 @@
       </div>
     </section>
   }
+  </main>
 
   <footer>
     <span>Powered directly by <strong>PGG.Net.Wire</strong> (zero external NuGet dependencies in core library).</span>
@@ -387,6 +391,24 @@
     }
 
     private int _activeTab;
+    private readonly ElementReference[] _tabRefs = new ElementReference[5];
+
+    private async Task OnTabKeyDownAsync(KeyboardEventArgs e, int index)
+    {
+        int next = e.Key switch
+        {
+            "ArrowRight" => (index + 1) % _tabRefs.Length,
+            "ArrowLeft" => (index + _tabRefs.Length - 1) % _tabRefs.Length,
+            "Home" => 0,
+            "End" => _tabRefs.Length - 1,
+            _ => -1,
+        };
+        if (next < 0)
+            return;
+
+        _activeTab = next;
+        await _tabRefs[next].FocusAsync().ConfigureAwait(false);
+    }
 
     // Tab 1: VarInt / ZigZag
     private string _varIntKind = "VarInt32";
@@ -543,14 +565,26 @@
     }
 
     // Tab 4: CompressedFrame
+    private const int PlaygroundMaxDecompressCap = 1 * 1024 * 1024;
     private string _cfText = string.Concat(Enumerable.Repeat("grass:12,stone:4,water:9;", 40));
     private int _cfQuality = 4;
     private int _cfWindow = 22;
     private int _cfCap = 65_536;
     private string _cfHex = "7E 00 65 CD 1D";
+    private (string Text, int Quality, int Window)? _cfCacheKey;
+    private (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) _cfCacheValue;
 
-    private void LoadRepeatedSnapshot() =>
+    private void LoadRepeatedSnapshot()
+    {
         _cfText = string.Concat(Enumerable.Repeat("grass:12,stone:4,water:9;", 120));
+        RecomputeCompressed();
+    }
+
+    private void RecomputeCompressed()
+    {
+        _cfCacheKey = null;
+        _ = GetCompressedResult();
+    }
 
     private void LoadForgedZipBomb()
     {
@@ -561,15 +595,27 @@
         _cfHex = HexHelpers.ToSpacedHex(forged);
     }
 
-    private (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) EncodeCompressed()
+    private (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) GetCompressedResult()
     {
-        byte[] raw = Encoding.UTF8.GetBytes(_cfText ?? string.Empty);
+        var key = (_cfText ?? string.Empty, _cfQuality, _cfWindow);
+        if (_cfCacheKey == key)
+            return _cfCacheValue;
+
+        var computed = EncodeCompressed(key.Item1, key.Item2, key.Item3);
+        _cfCacheKey = key;
+        _cfCacheValue = computed;
+        return computed;
+    }
+
+    private static (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) EncodeCompressed(string text, int quality, int window)
+    {
+        byte[] raw = Encoding.UTF8.GetBytes(text);
         if (raw.Length > 256 * 1024)
             return (false, [], raw.Length, 0, false, "Playground caps input at 256 KiB.");
 
         int cap = BrotliEncoder.GetMaxCompressedLength(raw.Length) + 5;
         byte[] wire = new byte[Math.Max(16, cap)];
-        if (!CompressedFrame.TryEncode(wire, raw, out int written, quality: _cfQuality, window: _cfWindow))
+        if (!CompressedFrame.TryEncode(wire, raw, out int written, quality: quality, window: window))
             return (false, [], raw.Length, 0, false, "TryEncode returned false (check quality 0..11 and window 10..24).");
 
         byte[] sliced = wire.AsSpan(0, written).ToArray();
@@ -583,6 +629,9 @@
     {
         if (!HexHelpers.TryParseHex(_cfHex, out var data, out var err))
             return (false, err);
+
+        if (_cfCap > PlaygroundMaxDecompressCap)
+            return (false, $"Playground limits maxDecompressedBytes to {PlaygroundMaxDecompressCap:N0} B (1 MiB) to protect your browser tab.");
 
         if (!CompressedFrame.TryDecodeToArray(data, out byte[] decoded, maxDecompressedBytes: _cfCap))
             return (false, $"Rejected (wrong opcode, over maxDecompressedBytes={_cfCap}, truncated, corrupt, or trailing bytes). No full-size buffer allocated.");

@@ -36,7 +36,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
-            8.0.x
             10.0.x
       - name: Restore Playground
         run: dotnet restore samples/PGG.Net.Wire.Playground/PGG.Net.Wire.Playground.csproj
@@ -48,9 +47,10 @@ jobs:
           set -euo pipefail
           repo_name="${GITHUB_REPOSITORY#*/}"
           sed -i "s|<base href=\"/\" />|<base href=\"/${repo_name}/\" />|" pages-out/wwwroot/index.html
+          rm -f pages-out/wwwroot/index.html.br pages-out/wwwroot/index.html.gz
           cp pages-out/wwwroot/index.html pages-out/wwwroot/404.html
           touch pages-out/wwwroot/.nojekyll
-          grep -q "<base href=\"/${repo_name}/\" />" pages-out/wwwroot/index.html || { echo "::error::Failed to update base href"; exit 1; }
+          grep -Fq "<base href=\"/${repo_name}/\" />" pages-out/wwwroot/index.html || { echo "::error::Failed to update base href"; exit 1; }
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: pages-out/wwwroot
