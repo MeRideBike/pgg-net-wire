@@ -41,6 +41,7 @@ body:
         - PooledBuffer
         - IPacketCodec
         - Build / Packaging / CI
+        - Docs / Sample Demo
     validations:
       required: true
 
