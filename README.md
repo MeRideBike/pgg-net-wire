@@ -103,7 +103,7 @@ if (MultiFrame.TryEncode(buf, [frame1, frame2], out int written))
 
 ## Runnable Demo
 
-- **Interactive Browser Playground (Blazor WebAssembly):** Open **[meridebike.github.io/pgg-net-wire](https://meridebike.github.io/pgg-net-wire/)** — runs the real compiled `PGG.Net.Wire` library locally in your browser (zero duplicated JS logic, zero tracking) with tabs for `VarInt`/`ZigZag`, `IPacketCodec<PlayerMove>`, `MultiFrame`, Brotli `CompressedFrame` + zip-bomb rejection, `SeqWindow`, and `TimeSync`. Run locally with:
+- **Interactive Browser Playground (Blazor WebAssembly):** Open **[meridebike.github.io/pgg-net-wire](https://meridebike.github.io/pgg-net-wire/)** — runs the real compiled `PGG.Net.Wire` library locally in your browser (zero duplicated JS logic, zero tracking) with tabs for `VarInt`/`ZigZag`, `IPacketCodec<PlayerMove>`, `MultiFrame`, `CompressedFrame` (header/empty-frame/zip-bomb guards live in-browser; native Brotli round-trip requires desktop/server .NET in the CLI demo below because `.NET browser-wasm` omits native `libbrotli`), `SeqWindow`, and `TimeSync`. Run locally with:
   ```bash
   dotnet run --project samples/PGG.Net.Wire.Playground
   ```

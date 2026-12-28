@@ -63,7 +63,7 @@
               {
                 byte b = encBytes[i];
                 bool cont = (b & 0x80) != 0;
-                <span class="chip @(cont ? "len" : "pay")">0x@b.ToString("X2") · @HexHelpers.ToBinary8(b)</span>
+                <span class="chip @(cont ? "len" : "pay")">0x@(b.ToString("X2")) · @HexHelpers.ToBinary8(b)</span>
               }
             </div>
             <div class="status ok">@encBytes.Length byte(s) — @encNote</div>
@@ -124,7 +124,7 @@
           }
           <div class="hex-box">@HexHelpers.ToSpacedHex(pmBytes)</div>
           <div class="byte-chips">
-            <span class="chip op">op 0x@pmBytes[0].ToString("X2")</span>
+            <span class="chip op">op 0x@(pmBytes[0].ToString("X2"))</span>
             <span class="chip len">seq u16 LE</span>
             <span class="chip pay">@pmBytes.Length bytes total</span>
           </div>
@@ -224,7 +224,7 @@
         <div class="card">
           <h3>Compress Payload</h3>
           <div class="field">
-            <label for="cf-text">UTF-8 payload (updates on blur, Enter, or Compress)</label>
+            <label for="cf-text">UTF-8 payload (updates on blur or Compress)</label>
             <textarea id="cf-text" @bind="_cfText"></textarea>
           </div>
           <div class="grid-2">
@@ -251,6 +251,14 @@
               <button type="button" class="action primary" @onclick="() => _cfHex = HexHelpers.ToSpacedHex(cfEnc.Bytes)">Send to Guarded Decoder →</button>
             </div>
           }
+          else if (cfEnc.UnsupportedInWasm)
+          {
+            <div class="hex-box" aria-label="CompressedFrame 5-byte header preview">@HexHelpers.ToSpacedHex(cfEnc.Bytes)</div>
+            <div class="status warn" role="status">@cfEnc.Error</div>
+            <div class="btn-row">
+              <button type="button" class="action primary" @onclick="() => _cfHex = HexHelpers.ToSpacedHex(cfEnc.Bytes)">Test Header in Guarded Decoder →</button>
+            </div>
+          }
           else
           {
             <div class="status bad" role="alert">@cfEnc.Error</div>
@@ -270,9 +278,10 @@
           <div class="btn-row">
             <button type="button" class="action danger" @onclick="LoadForgedZipBomb">Test 5-byte Forged 500 MB Header</button>
             <button type="button" class="action danger" @onclick='() => _cfHex = "7E 00 00 00 00 FF"'>Empty + Trailing Garbage</button>
+            <button type="button" class="action" @onclick='() => _cfHex = "7E 00 00 00 00"'>Empty Valid (5 B)</button>
           </div>
           @{ var cfDec = DecodeCompressedHex(); }
-          <div class="status @(cfDec.Ok ? "ok" : "bad")" role="@(cfDec.Ok ? "status" : "alert")">@cfDec.Message</div>
+          <div class="status @(cfDec.IsWarn ? "warn" : cfDec.Ok ? "ok" : "bad")" role="@(cfDec.Ok || cfDec.IsWarn ? "status" : "alert")">@cfDec.Message</div>
         </div>
       </div>
     </section>
@@ -572,7 +581,7 @@
     private int _cfCap = 65_536;
     private string _cfHex = "7E 00 65 CD 1D";
     private (string Text, int Quality, int Window)? _cfCacheKey;
-    private (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) _cfCacheValue;
+    private (bool Ok, bool UnsupportedInWasm, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) _cfCacheValue;
 
     private void LoadRepeatedSnapshot()
     {
@@ -595,7 +604,7 @@
         _cfHex = HexHelpers.ToSpacedHex(forged);
     }
 
-    private (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) GetCompressedResult()
+    private (bool Ok, bool UnsupportedInWasm, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) GetCompressedResult()
     {
         var key = (_cfText ?? string.Empty, _cfQuality, _cfWindow);
         if (_cfCacheKey == key)
@@ -607,37 +616,76 @@
         return computed;
     }
 
-    private static (bool Ok, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) EncodeCompressed(string text, int quality, int window)
+    private static (bool Ok, bool UnsupportedInWasm, byte[] Bytes, int RawLen, double Ratio, bool RoundTripOk, string Error) EncodeCompressed(string text, int quality, int window)
     {
         byte[] raw = Encoding.UTF8.GetBytes(text);
         if (raw.Length > 256 * 1024)
-            return (false, [], raw.Length, 0, false, "Playground caps input at 256 KiB.");
+            return (false, false, [], raw.Length, 0, false, "Playground caps input at 256 KiB.");
 
-        int cap = BrotliEncoder.GetMaxCompressedLength(raw.Length) + 5;
-        byte[] wire = new byte[Math.Max(16, cap)];
-        if (!CompressedFrame.TryEncode(wire, raw, out int written, quality: quality, window: window))
-            return (false, [], raw.Length, 0, false, "TryEncode returned false (check quality 0..11 and window 10..24).");
+        if (raw.Length == 0)
+        {
+            byte[] emptyWire = new byte[5];
+            if (!CompressedFrame.TryEncode(emptyWire, raw, out int emptyWritten, quality: quality, window: window))
+                return (false, false, [], 0, 0, false, "TryEncode returned false (check quality 0..11 and window 10..24).");
 
-        byte[] sliced = wire.AsSpan(0, written).ToArray();
-        bool rt = CompressedFrame.TryDecodeToArray(sliced, out byte[] back, maxDecompressedBytes: Math.Max(1, raw.Length))
-            && back.AsSpan().SequenceEqual(raw);
-        double ratio = raw.Length == 0 ? 100.0 : (double)written / raw.Length * 100.0;
-        return (true, sliced, raw.Length, ratio, rt, string.Empty);
+            bool emptyRt = CompressedFrame.TryDecodeToArray(emptyWire.AsSpan(0, emptyWritten), out byte[] emptyBack, maxDecompressedBytes: 1)
+                && emptyBack.Length == 0;
+            return (true, false, emptyWire, 0, 100.0, emptyRt, string.Empty);
+        }
+
+        try
+        {
+            int cap = BrotliEncoder.GetMaxCompressedLength(raw.Length) + 5;
+            byte[] wire = new byte[Math.Max(16, cap)];
+            if (!CompressedFrame.TryEncode(wire, raw, out int written, quality: quality, window: window))
+                return (false, false, [], raw.Length, 0, false, "TryEncode returned false (check quality 0..11 and window 10..24).");
+
+            byte[] sliced = wire.AsSpan(0, written).ToArray();
+            bool rt = CompressedFrame.TryDecodeToArray(sliced, out byte[] back, maxDecompressedBytes: Math.Max(1, raw.Length))
+                && back.AsSpan().SequenceEqual(raw);
+            double ratio = (double)written / raw.Length * 100.0;
+            return (true, false, sliced, raw.Length, ratio, rt, string.Empty);
+        }
+        catch (PlatformNotSupportedException)
+        {
+            byte[] header = new byte[5];
+            var w = new PacketWriter(header);
+            w.WriteByte(CompressedFrame.DefaultOpCode);
+            w.WriteUInt32((uint)raw.Length);
+            return (
+                false,
+                true,
+                header,
+                raw.Length,
+                0,
+                false,
+                $"5-byte header built via PacketWriter for {raw.Length} B payload. Full Brotli compression is omitted in the .NET browser-wasm runtime; run `dotnet run --project samples/PGG.Net.Wire.Demo --configuration Release` locally for full Brotli round-trip (3000 B -> 42 B). All opcode, length, empty-frame, and zip-bomb guards on the right still execute live in PGG.Net.Wire.");
+        }
     }
 
-    private (bool Ok, string Message) DecodeCompressedHex()
+    private (bool Ok, bool IsWarn, string Message) DecodeCompressedHex()
     {
         if (!HexHelpers.TryParseHex(_cfHex, out var data, out var err))
-            return (false, err);
+            return (false, false, err);
 
         if (_cfCap > PlaygroundMaxDecompressCap)
-            return (false, $"Playground limits maxDecompressedBytes to {PlaygroundMaxDecompressCap:N0} B (1 MiB) to protect your browser tab.");
+            return (false, false, $"Playground limits maxDecompressedBytes to {PlaygroundMaxDecompressCap:N0} B (1 MiB) to protect your browser tab.");
 
-        if (!CompressedFrame.TryDecodeToArray(data, out byte[] decoded, maxDecompressedBytes: _cfCap))
-            return (false, $"Rejected (wrong opcode, over maxDecompressedBytes={_cfCap}, truncated, corrupt, or trailing bytes). No full-size buffer allocated.");
+        try
+        {
+            if (!CompressedFrame.TryDecodeToArray(data, out byte[] decoded, maxDecompressedBytes: _cfCap))
+                return (false, false, $"Rejected (wrong opcode, over maxDecompressedBytes={_cfCap}, truncated, corrupt, or trailing bytes). No full-size buffer allocated.");
 
-        string preview = Encoding.UTF8.GetString(decoded.AsSpan(0, Math.Min(decoded.Length, 120)));
-        return (true, $"Accepted {decoded.Length} byte(s). Preview: \"{preview}\"{(decoded.Length > 120 ? "…" : "")}");
+            string preview = Encoding.UTF8.GetString(decoded.AsSpan(0, Math.Min(decoded.Length, 120)));
+            return (true, false, $"Accepted {decoded.Length} byte(s). Preview: \"{preview}\"{(decoded.Length > 120 ? "…" : "")}");
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return (
+                false,
+                true,
+                "Header and zip-bomb cap guard passed, but native Brotli decompression is unavailable in the .NET browser-wasm runtime. Run `samples/PGG.Net.Wire.Demo` locally to decompress non-empty Brotli payloads.");
+        }
     }
 
     // Tab 5: SeqWindow & TimeSync
