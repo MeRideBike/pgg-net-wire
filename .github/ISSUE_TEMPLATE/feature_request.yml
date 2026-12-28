@@ -31,7 +31,7 @@ body:
     attributes:
       label: Design constraint check
       options:
-        - label: Keeps PGG.Net.Wire at zero external NuGet dependencies (.NET 8 BCL only).
+        - label: Keeps PGG.Net.Wire at zero external NuGet dependencies (.NET BCL only — net10.0 / net8.0).
           required: true
         - label: Preserves zero-allocation hot-path friendliness and non-throwing Try* parsing for untrusted input.
           required: false

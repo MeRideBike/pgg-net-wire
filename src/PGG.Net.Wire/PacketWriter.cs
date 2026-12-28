@@ -6,34 +6,49 @@ namespace PGG.Net.Wire;
 
 /// <summary>
 /// Zero-allocation little-endian binary writer over a caller-supplied <see cref="Span{T}"/>.
-/// Supports fixed scalars, LEB128 varints, ZigZag signed varints, length-prefixed slices/strings,
+/// Supports fixed scalars, canonical LEB128 varints, ZigZag signed varints, length-prefixed slices/strings,
 /// alignment padding, and 16-bit framed length backfill.
+/// All capacity checks execute before mutating <see cref="Position"/> or writing length prefixes.
+/// Not thread-safe (stack-only <c>ref struct</c>).
 /// </summary>
 public ref struct PacketWriter
 {
     private Span<byte> _buffer;
     private int _position;
 
+    /// <summary>Initializes a writer starting at offset 0 of <paramref name="buffer"/>.</summary>
+    /// <param name="buffer">Destination buffer span.</param>
     public PacketWriter(Span<byte> buffer)
     {
         _buffer = buffer;
         _position = 0;
     }
 
+    /// <summary>Total number of bytes written so far (alias for <see cref="Position"/>).</summary>
     public int Written => _position;
+
+    /// <summary>Current write cursor offset in bytes.</summary>
     public int Position => _position;
+
+    /// <summary>Remaining writable capacity in bytes.</summary>
     public int Remaining => _buffer.Length - _position;
+
+    /// <summary>Read-only view over the bytes written so far (<c>[0..Position]</c>).</summary>
     public ReadOnlySpan<byte> WrittenSpan => _buffer.Slice(0, _position);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Ensure(int count)
     {
-        if ((uint)count > (uint)(_buffer.Length - _position))
-            throw new IndexOutOfRangeException("PacketWriter buffer capacity exceeded.");
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (count > _buffer.Length - _position)
+            throw new InvalidOperationException("PacketWriter buffer capacity exceeded.");
     }
 
     // ----- fixed scalars -----
 
+    /// <summary>Writes a single unsigned byte.</summary>
+    /// <param name="value">Byte value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteByte(byte value)
     {
@@ -41,12 +56,21 @@ public ref struct PacketWriter
         _buffer[_position++] = value;
     }
 
+    /// <summary>Writes a single signed byte.</summary>
+    /// <param name="value">Signed byte value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteSByte(sbyte value) => WriteByte(unchecked((byte)value));
 
+    /// <summary>Writes a boolean encoded as <c>0</c> (<c>false</c>) or <c>1</c> (<c>true</c>).</summary>
+    /// <param name="value">Boolean value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteBool(bool value) => WriteByte(value ? (byte)1 : (byte)0);
 
+    /// <summary>Writes a little-endian unsigned 16-bit integer.</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteUInt16(ushort value)
     {
@@ -55,6 +79,9 @@ public ref struct PacketWriter
         _position += 2;
     }
 
+    /// <summary>Writes a little-endian signed 16-bit integer.</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteInt16(short value)
     {
@@ -63,6 +90,9 @@ public ref struct PacketWriter
         _position += 2;
     }
 
+    /// <summary>Writes a little-endian unsigned 32-bit integer.</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteUInt32(uint value)
     {
@@ -71,6 +101,9 @@ public ref struct PacketWriter
         _position += 4;
     }
 
+    /// <summary>Writes a little-endian signed 32-bit integer.</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteInt32(int value)
     {
@@ -79,6 +112,9 @@ public ref struct PacketWriter
         _position += 4;
     }
 
+    /// <summary>Writes a little-endian unsigned 64-bit integer.</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteUInt64(ulong value)
     {
@@ -87,6 +123,9 @@ public ref struct PacketWriter
         _position += 8;
     }
 
+    /// <summary>Writes a little-endian signed 64-bit integer.</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteInt64(long value)
     {
@@ -95,14 +134,23 @@ public ref struct PacketWriter
         _position += 8;
     }
 
+    /// <summary>Writes an IEEE 754 single-precision float in little-endian bit order.</summary>
+    /// <param name="value">Float value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteSingle(float value) => WriteUInt32(unchecked((uint)BitConverter.SingleToInt32Bits(value)));
 
+    /// <summary>Writes an IEEE 754 double-precision float in little-endian bit order.</summary>
+    /// <param name="value">Double value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteDouble(double value) => WriteUInt64(unchecked((ulong)BitConverter.DoubleToInt64Bits(value)));
 
-    // ----- varints (LEB128 + ZigZag) -----
+    // ----- varints (canonical LEB128 + ZigZag) -----
 
+    /// <summary>Writes an unsigned 32-bit integer using canonical minimal LEB128 encoding (1–5 bytes).</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarUInt32(uint value)
     {
@@ -116,9 +164,15 @@ public ref struct PacketWriter
         _buffer[_position++] = (byte)value;
     }
 
+    /// <summary>Writes a signed 32-bit integer using ZigZag + canonical LEB128 encoding (1–5 bytes).</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarInt32(int value) => WriteVarUInt32(ZigZag.Encode32(value));
 
+    /// <summary>Writes an unsigned 64-bit integer using canonical minimal LEB128 encoding (1–10 bytes).</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarUInt64(ulong value)
     {
@@ -132,6 +186,9 @@ public ref struct PacketWriter
         _buffer[_position++] = (byte)value;
     }
 
+    /// <summary>Writes a signed 64-bit integer using ZigZag + canonical LEB128 encoding (1–10 bytes).</summary>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarInt64(long value) => WriteVarUInt64(ZigZag.Encode64(value));
 
@@ -153,6 +210,9 @@ public ref struct PacketWriter
 
     // ----- raw & length-prefixed bytes -----
 
+    /// <summary>Copies raw bytes into the output buffer without a length prefix.</summary>
+    /// <param name="data">Source bytes to copy.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteBytes(ReadOnlySpan<byte> data)
     {
@@ -161,6 +221,10 @@ public ref struct PacketWriter
         _position += data.Length;
     }
 
+    /// <summary>Writes bytes prefixed by an 8-bit unsigned length (<c>0..255</c>).</summary>
+    /// <param name="data">Source bytes to write.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="data"/> exceeds 255 bytes.</exception>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteBytes8(ReadOnlySpan<byte> data)
     {
@@ -171,6 +235,10 @@ public ref struct PacketWriter
         WriteBytes(data);
     }
 
+    /// <summary>Writes bytes prefixed by a little-endian 16-bit unsigned length (<c>0..65535</c>).</summary>
+    /// <param name="data">Source bytes to write.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="data"/> exceeds 65535 bytes.</exception>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteBytes16(ReadOnlySpan<byte> data)
     {
@@ -181,12 +249,15 @@ public ref struct PacketWriter
         WriteBytes(data);
     }
 
+    /// <summary>Writes bytes prefixed by a little-endian 32-bit unsigned length.</summary>
+    /// <param name="data">Source bytes to write.</param>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteBytes32(ReadOnlySpan<byte> data)
     {
         int remaining = _buffer.Length - _position;
         if (remaining < 4 || data.Length > remaining - 4)
-            throw new IndexOutOfRangeException("PacketWriter buffer capacity exceeded.");
+            throw new InvalidOperationException("PacketWriter buffer capacity exceeded.");
         WriteUInt32((uint)data.Length);
         WriteBytes(data);
     }
@@ -194,9 +265,12 @@ public ref struct PacketWriter
     // ----- UTF-8 strings -----
 
     /// <summary>
-    /// Writes a UTF-8 string prefixed by a 16-bit byte length. Null is encoded as empty string.
+    /// Writes a UTF-8 string prefixed by a 16-bit byte length. <c>null</c> is encoded as empty string.
     /// Buffer space is validated before writing the length prefix to avoid partial writes.
     /// </summary>
+    /// <param name="value">String to encode as UTF-8, or <c>null</c> (written as empty).</param>
+    /// <exception cref="ArgumentOutOfRangeException">UTF-8 byte length exceeds 65535.</exception>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteString16(string? value)
     {
@@ -211,9 +285,12 @@ public ref struct PacketWriter
     }
 
     /// <summary>
-    /// Writes a UTF-8 string prefixed by a 16-bit byte length where 0xFFFF represents null
-    /// and 0 represents an empty string.
+    /// Writes a UTF-8 string prefixed by a 16-bit byte length where <c>0xFFFF</c> represents <c>null</c>
+    /// and <c>0</c> represents an empty string.
     /// </summary>
+    /// <param name="value">String to encode as UTF-8, or <c>null</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">UTF-8 byte length exceeds 65534.</exception>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteString16OrNull(string? value)
     {
@@ -233,15 +310,23 @@ public ref struct PacketWriter
 
     // ----- length reservation & framing -----
 
+    /// <summary>Handle returned by <see cref="BeginFrame16"/> referencing a reserved 16-bit length field.</summary>
     public readonly struct Frame16
     {
         private readonly int _markPlusOne;
         internal Frame16(int mark) => _markPlusOne = mark + 1;
         internal bool IsValid => _markPlusOne > 0;
+
+        /// <summary>Buffer offset of the reserved 2-byte length header.</summary>
+        /// <exception cref="InvalidOperationException">This instance was not created by <see cref="BeginFrame16"/>.</exception>
         public int Mark => IsValid ? _markPlusOne - 1 : throw new InvalidOperationException("Frame16 was not initialized via BeginFrame16().");
     }
 
     /// <summary>Reserves and zeroes <paramref name="size"/> bytes so pooled buffer data cannot leak.</summary>
+    /// <param name="size">Number of bytes to reserve (must be non-negative).</param>
+    /// <returns>Start offset of the reserved region for later backfill.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int Reserve(int size)
     {
@@ -253,6 +338,10 @@ public ref struct PacketWriter
         return mark;
     }
 
+    /// <summary>Writes a little-endian <see cref="ushort"/> at a previously written offset <paramref name="mark"/>.</summary>
+    /// <param name="mark">Offset in <c>[0, Position - 2]</c>.</param>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mark"/> is outside already written bytes.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void BackfillUInt16(int mark, ushort value)
     {
@@ -261,6 +350,10 @@ public ref struct PacketWriter
         BinaryPrimitives.WriteUInt16LittleEndian(_buffer.Slice(mark), value);
     }
 
+    /// <summary>Writes a little-endian <see cref="uint"/> at a previously written offset <paramref name="mark"/>.</summary>
+    /// <param name="mark">Offset in <c>[0, Position - 4]</c>.</param>
+    /// <param name="value">Value to write.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mark"/> is outside already written bytes.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void BackfillUInt32(int mark, uint value)
     {
@@ -269,9 +362,16 @@ public ref struct PacketWriter
         BinaryPrimitives.WriteUInt32LittleEndian(_buffer.Slice(mark), value);
     }
 
+    /// <summary>Reserves a 2-byte length header and returns a sentinel-guarded <see cref="Frame16"/> handle.</summary>
+    /// <returns>Frame handle to pass to <see cref="EndFrame16"/>.</returns>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Frame16 BeginFrame16() => new(Reserve(2));
 
+    /// <summary>Backfills the payload byte count written since <paramref name="frame"/> was opened.</summary>
+    /// <param name="frame">Handle returned by <see cref="BeginFrame16"/>.</param>
+    /// <exception cref="InvalidOperationException"><paramref name="frame"/> is uninitialized.</exception>
+    /// <exception cref="OverflowException">Frame payload exceeds 65535 bytes.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void EndFrame16(Frame16 frame)
     {
@@ -283,6 +383,9 @@ public ref struct PacketWriter
     // ----- utility -----
 
     /// <summary>Advances and zeroes <paramref name="count"/> bytes so pooled buffer data cannot leak.</summary>
+    /// <param name="count">Number of bytes to advance (must be non-negative).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Skip(int count)
     {
@@ -293,6 +396,9 @@ public ref struct PacketWriter
     }
 
     /// <summary>Pads output with zeros until <see cref="Position"/> is a multiple of <paramref name="multiple"/> (must be a power of 2).</summary>
+    /// <param name="multiple">Positive power-of-two alignment boundary.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="multiple"/> is not a positive power of two.</exception>
+    /// <exception cref="InvalidOperationException">Insufficient buffer capacity for padding.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Align(int multiple)
     {

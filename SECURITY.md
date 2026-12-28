@@ -4,7 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| `0.1.x` | Yes |
+| `0.2.x` | Yes |
+| `0.1.x` | Upgrade to `0.2.x` (adds strict LEB128/UTF-8/bool validation, `TimeSync` overflow fix, and `.NET 10 LTS` target) |
 
 ## Reporting a Vulnerability
 
@@ -22,11 +23,12 @@ Include, if possible:
 
 In-scope reports for `PGG.Net.Wire` include:
 - Out-of-bounds reads/writes or integer overflow in `PacketReader` / `PacketWriter` / `MultiFrame`
-- Zip-bomb or pre-allocation DoS bypasses in `CompressedFrame`
+- Zip-bomb, LOH pre-allocation DoS, or pooled-buffer residue leaks in `CompressedFrame`
 - Replay, duplicate, or wrap-around acceptance bypasses in `SeqWindow`
-- Unhandled exceptions on malformed untrusted input in `Try*` APIs
+- Unhandled exceptions or non-canonical/invalid-UTF-8 acceptance in `Try*` APIs
+- Build/release workflow supply-chain vulnerabilities
 
 ## Response Targets
 
 - **Initial acknowledgment:** within 5 business days
-- **Triage & fix timeline:** prioritized based on severity; patched releases published via GitHub Releases with updated `SHA256SUMS.txt`.
+- **Triage & fix timeline:** prioritized based on severity; patched releases published via GitHub Releases with updated `SHA256SUMS.txt` and SLSA build provenance attestations.

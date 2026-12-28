@@ -5,16 +5,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <DebugType>portable</DebugType>
 
-    <Version>0.1.0</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+
+    <Version>0.2.0</Version>
     <Authors>Luci (Pretty Good Games Studio)</Authors>
     <Company>Pretty Good Games Studio</Company>
     <Copyright>Copyright (c) 2026 Luci / Pretty Good Games Studio</Copyright>
     <PackageLicenseExpression>PolyForm-Noncommercial-1.0.0</PackageLicenseExpression>
     <PackageTags>networking;binary-protocol;zero-allocation;span;varint;zigzag;gamedev;realtime;seqwindow</PackageTags>
     <PackageProjectUrl>https://github.com/MeRideBike/pgg-net-wire</PackageProjectUrl>
+    <PackageReleaseNotes>See https://github.com/MeRideBike/pgg-net-wire/releases/tag/v$(Version) and CHANGELOG.md for release notes.</PackageReleaseNotes>
     <RepositoryUrl>https://github.com/MeRideBike/pgg-net-wire.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <RepositoryBranch>main</RepositoryBranch>
