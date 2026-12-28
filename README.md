@@ -3,12 +3,15 @@
 [![CI](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/ci.yml/badge.svg)](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/codeql.yml/badge.svg)](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/MeRideBike/pgg-net-wire?include_prereleases&label=release)](https://github.com/MeRideBike/pgg-net-wire/releases)
+[![SLSA Provenance](https://img.shields.io/badge/provenance-SLSA%20attested-blue)](https://github.com/MeRideBike/pgg-net-wire/releases)
 [![.NET 10 LTS | .NET 8](https://img.shields.io/badge/.NET-10%20LTS%20%7C%208%20(legacy)-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet)
 [![NativeAOT & Trimmable](https://img.shields.io/badge/AOT%20%26%20Trim-Compatible-brightgreen)](#build-test--pack)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen)](#features)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-orange)](https://polyformproject.org/licenses/noncommercial/1.0.0)
 
 Binary protocol framing primitives for real-time .NET applications and multiplayer games, designed for zero-allocation hot paths.
+
+[Run the Demo](#runnable-demo) · [Wire Format](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/wire-format.md) · [Recipes](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/recipes.md) · [Architecture](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/architecture.md) · [ADRs](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/adr/README.md) · [Security](https://github.com/MeRideBike/pgg-net-wire/blob/main/SECURITY.md)
 
 **Zero external NuGet dependencies.** Pure .NET BCL (`net10.0` LTS primary target; `net8.0` included for legacy compatibility — note that Microsoft ended `.NET 8` support on **November 10, 2026**, so new projects should target `.NET 10` LTS).
 
@@ -80,7 +83,7 @@ ReadOnlyMemory<byte> frame1 = new byte[] { 0x10, 1, 2, 3 };
 ReadOnlyMemory<byte> frame2 = new byte[] { 0x20, 9 };
 Span<byte> buf = stackalloc byte[64];
 
-if (MultiFrame.TryEncode(buf, new[] { frame1, frame2 }, out int written))
+if (MultiFrame.TryEncode(buf, [frame1, frame2], out int written))
 {
     bool ok = MultiFrame.TryDecode(buf.Slice(0, written), subframe =>
     {
@@ -97,6 +100,29 @@ if (MultiFrame.TryEncode(buf, new[] { frame1, frame2 }, out int written))
 - **Booleans:** Strictly `0` (`false`) or `1` (`true`); other byte values are rejected.
 - **Strings:** UTF-8 prefixed with `u16` byte length, strictly validated with `System.Text.Unicode.Utf8.IsValid`. `String16OrNull` reserves `0xFFFF` for `null`.
 
+## Runnable Demo
+
+Run the included zero-dependency console demo (`samples/PGG.Net.Wire.Demo`) to see hex dumps, `MultiFrame` batching, Brotli compression + zip-bomb rejection, `SeqWindow` wrap-around replay filtering, `TimeSync` half-RTT math, and a live `0 bytes` allocation check:
+
+```bash
+dotnet run --project samples/PGG.Net.Wire.Demo --configuration Release
+```
+
+## Project Structure
+
+```text
+pgg-net-wire/
+├── src/PGG.Net.Wire/              # Zero-dependency net10.0 + net8.0 library
+├── tests/PGG.Net.Wire.Tests/      # xUnit suite (66 tests per TFM + coverage + 0-alloc proofs)
+├── samples/PGG.Net.Wire.Demo/     # Runnable console walkthrough (not packed into NuGet)
+├── docs/
+│   ├── wire-format.md             # Bit-for-bit byte layout for cross-language clients
+│   ├── recipes.md                 # End-to-end usage patterns
+│   ├── architecture.md            # Component diagram and design principles
+│   └── adr/                       # Architecture Decision Records (0001–0004)
+└── .github/                       # SHA-pinned CI, CodeQL, Release (SLSA), rulesets, templates
+```
+
 ## Build, Test & Pack
 
 Requires the .NET 10 SDK (pinned via `global.json`) and .NET 8 runtime (for running `net8.0` tests):
@@ -106,6 +132,7 @@ dotnet restore PGG.Net.Wire.sln
 dotnet format PGG.Net.Wire.sln --verify-no-changes --no-restore
 dotnet build PGG.Net.Wire.sln --no-restore --configuration Release
 dotnet test PGG.Net.Wire.sln --no-build --configuration Release --collect:"XPlat Code Coverage"
+dotnet run --project samples/PGG.Net.Wire.Demo --no-build --configuration Release
 dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --output ./artifacts
 ```
 

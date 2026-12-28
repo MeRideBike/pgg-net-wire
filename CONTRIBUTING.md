@@ -7,7 +7,7 @@ Thank you for your interest in contributing!
 - **Zero external dependencies:** `src/PGG.Net.Wire` targets the .NET BCL only (`net10.0;net8.0`). Do not add third-party NuGet dependencies to the core library.
 - **No exception-driven parsing on untrusted input:** Prefer `TryRead*` / `TryDecode` returning `false` cleanly with position rewound on malformed input.
 - **No partial writes / no unbounded allocations:** Validate lengths and buffer bounds *before* mutating caller buffers or allocating arrays from wire headers.
-- **Strict cleanliness:** `TreatWarningsAsErrors`, `EnableNETAnalyzers` (`latest-recommended`), `EnforceCodeStyleInBuild`, `IsTrimmable`, `IsAotCompatible`, and `CS1591` XML documentation checks are enforced on every build.
+- **Strict cleanliness:** `TreatWarningsAsErrors`, `EnableNETAnalyzers` (`latest-recommended`), and `EnforceCodeStyleInBuild` are enforced across the solution; `IsTrimmable`, `IsAotCompatible`, `EnablePackageValidation`, and `CS1591` XML documentation checks are enforced on `src/PGG.Net.Wire`.
 
 ## Workflow
 
@@ -20,6 +20,7 @@ Thank you for your interest in contributing!
    dotnet format PGG.Net.Wire.sln --verify-no-changes --no-restore
    dotnet build PGG.Net.Wire.sln --no-restore --configuration Release
    dotnet test PGG.Net.Wire.sln --no-build --configuration Release
+   dotnet run --project samples/PGG.Net.Wire.Demo --no-build --configuration Release
    dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --output ./artifacts
    ```
 5. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`) and update `CHANGELOG.md` under `[Unreleased]` for user-visible changes.
