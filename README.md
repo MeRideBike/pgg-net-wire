@@ -3,6 +3,7 @@
 [![CI](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/ci.yml/badge.svg)](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/codeql.yml/badge.svg)](https://github.com/MeRideBike/pgg-net-wire/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/MeRideBike/pgg-net-wire?include_prereleases&label=release)](https://github.com/MeRideBike/pgg-net-wire/releases)
+[![Live Playground](https://img.shields.io/badge/demo-Blazor%20WASM%20Playground-512BD4)](https://meridebike.github.io/pgg-net-wire/)
 [![SLSA Provenance](https://img.shields.io/badge/provenance-SLSA%20attested-blue)](https://github.com/MeRideBike/pgg-net-wire/releases)
 [![.NET 10 LTS | .NET 8](https://img.shields.io/badge/.NET-10%20LTS%20%7C%208%20(legacy)-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet)
 [![NativeAOT & Trimmable](https://img.shields.io/badge/AOT%20%26%20Trim-Compatible-brightgreen)](#build-test--pack)
@@ -11,7 +12,7 @@
 
 Binary protocol framing primitives for real-time .NET applications and multiplayer games, designed for zero-allocation hot paths.
 
-[Run the Demo](#runnable-demo) · [Wire Format](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/wire-format.md) · [Recipes](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/recipes.md) · [Architecture](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/architecture.md) · [ADRs](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/adr/README.md) · [Security](https://github.com/MeRideBike/pgg-net-wire/blob/main/SECURITY.md)
+[Interactive Playground](https://meridebike.github.io/pgg-net-wire/) · [CLI Demo](#runnable-demo) · [Wire Format](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/wire-format.md) · [Recipes](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/recipes.md) · [Architecture](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/architecture.md) · [ADRs](https://github.com/MeRideBike/pgg-net-wire/blob/main/docs/adr/README.md) · [Security](https://github.com/MeRideBike/pgg-net-wire/blob/main/SECURITY.md)
 
 **Zero external NuGet dependencies.** Pure .NET BCL (`net10.0` LTS primary target; `net8.0` included for legacy compatibility — note that Microsoft ended `.NET 8` support on **November 10, 2026**, so new projects should target `.NET 10` LTS).
 
@@ -102,25 +103,30 @@ if (MultiFrame.TryEncode(buf, [frame1, frame2], out int written))
 
 ## Runnable Demo
 
-Run the included zero-dependency console demo (`samples/PGG.Net.Wire.Demo`) to see hex dumps, `MultiFrame` batching, Brotli compression + zip-bomb rejection, `SeqWindow` wrap-around replay filtering, `TimeSync` half-RTT math, and a live `0 bytes` allocation check:
-
-```bash
-dotnet run --project samples/PGG.Net.Wire.Demo --configuration Release
-```
+- **Interactive Browser Playground (Blazor WebAssembly):** Open **[meridebike.github.io/pgg-net-wire](https://meridebike.github.io/pgg-net-wire/)** — runs the real compiled `PGG.Net.Wire` library locally in your browser (zero duplicated JS logic, zero tracking) with tabs for `VarInt`/`ZigZag`, `IPacketCodec<PlayerMove>`, `MultiFrame`, Brotli `CompressedFrame` + zip-bomb rejection, `SeqWindow`, and `TimeSync`. Run locally with:
+  ```bash
+  dotnet run --project samples/PGG.Net.Wire.Playground
+  ```
+- **Console Demo (`samples/PGG.Net.Wire.Demo`):** Prints hex dumps, `MultiFrame` batching, Brotli compression + zip-bomb rejection, `SeqWindow` wrap-around replay filtering, `TimeSync` half-RTT math, and asserts `0 bytes` allocated:
+  ```bash
+  dotnet run --project samples/PGG.Net.Wire.Demo --configuration Release
+  ```
 
 ## Project Structure
 
 ```text
 pgg-net-wire/
-├── src/PGG.Net.Wire/              # Zero-dependency net10.0 + net8.0 library
-├── tests/PGG.Net.Wire.Tests/      # xUnit suite (66 tests per TFM + coverage + 0-alloc proofs)
-├── samples/PGG.Net.Wire.Demo/     # Runnable console walkthrough (not packed into NuGet)
+├── src/PGG.Net.Wire/                    # Zero-dependency net10.0 + net8.0 library
+├── tests/PGG.Net.Wire.Tests/            # xUnit suite (66 tests per TFM + coverage + 0-alloc proofs)
+├── samples/
+│   ├── PGG.Net.Wire.Demo/               # Runnable CLI walkthrough (executed in CI)
+│   └── PGG.Net.Wire.Playground/         # Blazor WASM interactive playground (GitHub Pages)
 ├── docs/
-│   ├── wire-format.md             # Bit-for-bit byte layout for cross-language clients
-│   ├── recipes.md                 # End-to-end usage patterns
-│   ├── architecture.md            # Component diagram and design principles
-│   └── adr/                       # Architecture Decision Records (0001–0004)
-└── .github/                       # SHA-pinned CI, CodeQL, Release (SLSA), rulesets, templates
+│   ├── wire-format.md                   # Bit-for-bit byte layout for cross-language clients
+│   ├── recipes.md                       # End-to-end usage patterns
+│   ├── architecture.md                  # Component diagram and design principles
+│   └── adr/                             # Architecture Decision Records (0001–0004)
+└── .github/                             # SHA-pinned CI, CodeQL, Pages, Release (SLSA), rulesets
 ```
 
 ## Build, Test & Pack

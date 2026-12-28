@@ -42,6 +42,7 @@ body:
         - IPacketCodec
         - Build / Packaging / CI
         - Docs / Sample Demo
+        - Interactive Playground (GitHub Pages)
     validations:
       required: true
 

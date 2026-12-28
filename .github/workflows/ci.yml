@@ -63,6 +63,11 @@ jobs:
         run: dotnet test PGG.Net.Wire.sln --no-build --configuration Release --collect:"XPlat Code Coverage" --logger trx --results-directory ./TestResults --verbosity normal
       - name: Run sample demo
         run: dotnet run --project samples/PGG.Net.Wire.Demo/PGG.Net.Wire.Demo.csproj --no-build --configuration Release
+      - name: Verify Playground Blazor WASM publish (trimming & assets)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          dotnet publish samples/PGG.Net.Wire.Playground/PGG.Net.Wire.Playground.csproj --no-restore --configuration Release --output ./pages-check
+          rm -rf ./pages-check
       - name: Pack NuGet and symbols
         if: matrix.os == 'ubuntu-latest'
         run: dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --output ./artifacts
