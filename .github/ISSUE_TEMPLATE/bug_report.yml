@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: Package version / commit SHA
-      placeholder: "e.g. 0.1.0 or 76d0ad7"
+      placeholder: "e.g. 0.2.0 or d2cf11a"
     validations:
       required: true
 
@@ -21,7 +21,7 @@ body:
     id: environment
     attributes:
       label: Runtime & OS
-      placeholder: "e.g. .NET 8.0.16, Windows 11 x64 / Ubuntu 24.04 x64"
+      placeholder: "e.g. .NET 10.0.x, Windows 11 x64 / Ubuntu 24.04 x64"
     validations:
       required: true
 

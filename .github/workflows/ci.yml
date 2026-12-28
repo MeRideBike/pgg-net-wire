@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main ]
+  workflow_dispatch: {}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -20,50 +21,89 @@ env:
 
 jobs:
   build-and-test:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, windows-latest ]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: '8.0.x'
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - name: Restore
         run: dotnet restore PGG.Net.Wire.sln
-      - name: Check for vulnerable packages
+      - name: Check for vulnerable packages (JSON)
         shell: bash
         run: |
-          output="$(dotnet list PGG.Net.Wire.sln package --vulnerable --include-transitive)"
-          echo "$output"
-          if echo "$output" | grep -qi "has the following vulnerable packages"; then
-            echo "::error::Vulnerable NuGet package(s) detected."
+          set -euo pipefail
+          dotnet list PGG.Net.Wire.sln package --vulnerable --include-transitive --format json > vuln.json
+          cat vuln.json
+          problems="$(jq '[.problems[]? | select((.level // "" | ascii_downcase) == "error" or ((.text // "") | contains("NU1900")))] | length' vuln.json)"
+          count="$(jq '[.projects[]?.frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?) | .vulnerabilities[]?] | length' vuln.json)"
+          rm -f vuln.json
+          if [ "$problems" -gt 0 ]; then
+            echo "::error::NuGet audit encountered $problems error/NU1900 problem(s)."
             exit 1
           fi
+          if [ "$count" -gt 0 ]; then
+            echo "::error::Found $count vulnerable NuGet package entry/entries."
+            exit 1
+          fi
+      - name: Verify formatting
+        run: dotnet format PGG.Net.Wire.sln --verify-no-changes --no-restore
       - name: Build
-        run: dotnet build PGG.Net.Wire.sln --no-restore --configuration Release --warnaserror
-      - name: Test
-        run: dotnet test PGG.Net.Wire.sln --no-build --configuration Release --verbosity normal
+        run: dotnet build PGG.Net.Wire.sln --no-restore --configuration Release
+      - name: Test with coverage
+        run: dotnet test PGG.Net.Wire.sln --no-build --configuration Release --collect:"XPlat Code Coverage" --logger trx --results-directory ./TestResults --verbosity normal
       - name: Pack NuGet and symbols
         if: matrix.os == 'ubuntu-latest'
-        run: dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --warnaserror --output ./artifacts
-      - name: Verify package contents
+        run: dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --output ./artifacts
+      - name: Verify package contents and metadata
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
-          nupkg="$(ls artifacts/*.nupkg)"
-          snupkg="$(ls artifacts/*.snupkg)"
-          test -f "$nupkg" && test -f "$snupkg"
+          set -euo pipefail
+          mapfile -t nupkgs < <(find artifacts -maxdepth 1 -name '*.nupkg' -type f)
+          mapfile -t snupkgs < <(find artifacts -maxdepth 1 -name '*.snupkg' -type f)
+          test "${#nupkgs[@]}" -eq 1 || { echo "::error::Expected exactly 1 .nupkg, found ${#nupkgs[@]}"; exit 1; }
+          test "${#snupkgs[@]}" -eq 1 || { echo "::error::Expected exactly 1 .snupkg, found ${#snupkgs[@]}"; exit 1; }
+          nupkg="${nupkgs[0]}"
+          snupkg="${snupkgs[0]}"
           entries="$(unzip -Z1 "$nupkg")"
           echo "$entries"
-          for req in LICENSE NOTICE README.md; do
+          for req in LICENSE NOTICE README.md \
+            lib/net10.0/PGG.Net.Wire.dll lib/net10.0/PGG.Net.Wire.xml \
+            lib/net8.0/PGG.Net.Wire.dll lib/net8.0/PGG.Net.Wire.xml; do
             echo "$entries" | grep -qx "$req" || { echo "::error::Missing $req in $nupkg"; exit 1; }
           done
-      - uses: actions/upload-artifact@v4
+          sym_entries="$(unzip -Z1 "$snupkg")"
+          for req in lib/net10.0/PGG.Net.Wire.pdb lib/net8.0/PGG.Net.Wire.pdb; do
+            echo "$sym_entries" | grep -qx "$req" || { echo "::error::Missing $req in $snupkg"; exit 1; }
+          done
+          nuspec="$(unzip -p "$nupkg" PGG.Net.Wire.nuspec)"
+          echo "$nuspec"
+          echo "$nuspec" | grep -q '<license type="expression">PolyForm-Noncommercial-1.0.0</license>' || { echo "::error::Unexpected license in nuspec"; exit 1; }
+          if echo "$nuspec" | grep -q '<dependency '; then
+            echo "::error::Core package must have zero external NuGet dependencies."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.os == 'ubuntu-latest'
         with:
           name: pgg-net-wire-packages
+          retention-days: 30
           path: |
             artifacts/*.nupkg
             artifacts/*.snupkg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results-${{ matrix.os }}
+          retention-days: 14
+          path: ./TestResults/**

@@ -8,10 +8,10 @@
 
 ## Checklist
 
-- [ ] Keeps **zero external NuGet dependencies** in `src/PGG.Net.Wire` (pure .NET 8 BCL)
-- [ ] Preserves zero-allocation / bounds-safe / non-throwing `Try*` semantics on untrusted input
-- [ ] `dotnet build PGG.Net.Wire.sln --configuration Release --warnaserror` passes with 0 warnings
-- [ ] `dotnet test PGG.Net.Wire.sln --no-build --configuration Release` passes (new tests cover boundary/error cases)
+- [ ] Keeps **zero external NuGet dependencies** in `src/PGG.Net.Wire` (BCL only)
+- [ ] Preserves zero-allocation hot-path semantics (non-string `TryRead*`, `MultiFrame.TryEncode`/`TryDecode`, `CompressedFrame.TryDecode`, `SeqWindow`, `TimeSync`) and bounds-safe non-throwing parsing on untrusted input
+- [ ] All public types and members have accurate XML doc comments (`CS1591` is an error)
+- [ ] `dotnet format PGG.Net.Wire.sln --verify-no-changes` and `dotnet build PGG.Net.Wire.sln --configuration Release` pass with 0 warnings/errors
+- [ ] `dotnet test PGG.Net.Wire.sln --no-build --configuration Release` passes across all target frameworks (`net10.0` and `net8.0`)
 - [ ] `CHANGELOG.md` updated under `[Unreleased]` for user-visible changes
-- [ ] Public API changes documented clearly in XML doc comments / `README.md`
-- [ ] Contribution is compatible with the repository's PolyForm Noncommercial 1.0.0 license
+- [ ] **DCO / License:** I certify the origin of this contribution under the Developer Certificate of Origin and agree it is licensed under the repository's **PolyForm Noncommercial License 1.0.0** (commercial relicensing requires a separate signed agreement).

@@ -1,6 +1,6 @@
 # Code of Conduct
 
-We are committed to providing a welcoming, respectful, and harassment-free environment for everyone participating in **PGG.Net.Wire** (issues, pull requests, discussions, and reviews).
+We are committed to providing a welcoming, respectful, and harassment-free environment for everyone participating in **PGG.Net.Wire** (issues, pull requests, and reviews).
 
 ## Expected Behavior
 
@@ -17,4 +17,6 @@ We are committed to providing a welcoming, respectful, and harassment-free envir
 
 ## Enforcement
 
-Maintainers may edit, lock, or remove comments, issues, or pull requests that violate this policy, and may restrict repeat offenders from participating in the repository. To report a concern privately, open a confidential report or contact the maintainer at `ethanbianchi@gmail.com`.
+Maintainers may edit, lock, or remove comments, issues, or pull requests that violate this policy, and may restrict repeat offenders from participating in the repository.
+
+To report a Code of Conduct concern privately, email `ethanbianchi@gmail.com` (do **not** use GitHub Private Vulnerability Reporting, which is reserved for security vulnerabilities).

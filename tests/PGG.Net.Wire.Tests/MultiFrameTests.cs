@@ -24,9 +24,46 @@ public sealed class MultiFrameTests
     }
 
     [Fact]
+    public void TryEncode_EmptyBatch_AndCustomOpCode_AndAllowZeroFirstByte()
+    {
+        byte[] buf = new byte[32];
+        Assert.True(MultiFrame.TryEncode(buf, ReadOnlySpan<ReadOnlyMemory<byte>>.Empty, out int emptyLen, opCode: 0x55));
+        Assert.Equal(1, emptyLen);
+        Assert.True(MultiFrame.TryDecode(buf.AsSpan(0, emptyLen), _ => { }, out int c0, expectedOpCode: 0x55));
+        Assert.Equal(0, c0);
+
+        ReadOnlyMemory<byte>[] zeroFirst = { new byte[] { 0x00, 0x01 } };
+        Assert.False(MultiFrame.TryEncode(buf, zeroFirst, out int wBad));
+        Assert.Equal(0, wBad);
+        Assert.True(MultiFrame.TryEncode(buf, zeroFirst, out int wOk, opCode: 0x55, requireNonZeroFirstByte: false));
+        Assert.True(MultiFrame.TryDecode(buf.AsSpan(0, wOk), _ => { }, out int c1, expectedOpCode: 0x55, requireNonZeroFirstByte: false));
+        Assert.Equal(1, c1);
+    }
+
+    [Fact]
+    public void TryEncode_InsufficientBuffer_LeavesDestinationUntouched()
+    {
+        byte[] dst = { 0xAA, 0xBB, 0xCC };
+        ReadOnlyMemory<byte>[] sub = { new byte[] { 0x10, 0x20, 0x30 } };
+
+        Assert.False(MultiFrame.TryEncode(dst, sub, out int written));
+        Assert.Equal(0, written);
+        Assert.Equal(new byte[] { 0xAA, 0xBB, 0xCC }, dst);
+
+        Assert.Throws<InvalidOperationException>(() => MultiFrame.Encode(dst, sub));
+    }
+
+    [Fact]
+    public void Encode_EmptyOrOversizeSubframe_Throws()
+    {
+        byte[] buf = new byte[70_000];
+        Assert.Throws<ArgumentException>(() => MultiFrame.Encode(buf, new ReadOnlyMemory<byte>[] { Array.Empty<byte>() }));
+        Assert.Throws<ArgumentException>(() => MultiFrame.Encode(buf, new ReadOnlyMemory<byte>[] { new byte[65_536] }));
+    }
+
+    [Fact]
     public void TryDecode_MalformedTrailingSubframe_InvokesZeroCallbacks()
     {
-        // First subframe valid, second subframe claims length 10 but only has 2 bytes
         byte[] bad =
         {
             MultiFrame.DefaultOpCode,
@@ -43,10 +80,11 @@ public sealed class MultiFrameTests
     }
 
     [Fact]
-    public void TryDecode_RejectsWrongOpCodeAndZeroSubframeOpCode()
+    public void TryDecode_RejectsWrongOpCode_ZeroLengthSubframe_AndZeroSubframeOpCode()
     {
         Assert.False(MultiFrame.TryDecode(Array.Empty<byte>(), _ => { }));
         Assert.False(MultiFrame.TryDecode(new byte[] { 0x01, 0x01, 0x00, 0x10 }, _ => { }));
+        Assert.False(MultiFrame.TryDecode(new byte[] { MultiFrame.DefaultOpCode, 0x00, 0x00 }, _ => { }));
         Assert.False(MultiFrame.TryDecode(new byte[] { MultiFrame.DefaultOpCode, 0x01, 0x00, 0x00 }, _ => { }));
     }
 
@@ -80,9 +118,12 @@ public sealed class MultiFrameTests
     }
 
     [Fact]
-    public void Encode_NullSubframes_ThrowsArgumentNullException()
+    public void NullArguments_ThrowArgumentNullException()
     {
         byte[] buf = new byte[16];
         Assert.Throws<ArgumentNullException>(() => MultiFrame.Encode(buf, (ReadOnlyMemory<byte>[])null!));
+        Assert.Throws<ArgumentNullException>(() => MultiFrame.TryEncode(buf, (ReadOnlyMemory<byte>[])null!, out _));
+        Assert.Throws<ArgumentNullException>(() => MultiFrame.TryDecode(buf, null!));
+        Assert.Throws<ArgumentNullException>(() => MultiFrame.Decode(buf, null!));
     }
 }
