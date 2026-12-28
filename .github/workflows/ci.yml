@@ -60,7 +60,7 @@ jobs:
           for req in LICENSE NOTICE README.md; do
             echo "$entries" | grep -qx "$req" || { echo "::error::Missing $req in $nupkg"; exit 1; }
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest'
         with:
           name: pgg-net-wire-packages
