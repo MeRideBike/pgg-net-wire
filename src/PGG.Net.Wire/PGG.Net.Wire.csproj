@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>PGG.Net.Wire</RootNamespace>
+    <AssemblyName>PGG.Net.Wire</AssemblyName>
+    <PackageId>PGG.Net.Wire</PackageId>
+    <Description>Zero-allocation binary protocol framing primitives for real-time .NET applications and games: Span PacketWriter/PacketReader, ZigZag/LEB128 varints, MultiFrame batching, zip-bomb-safe Brotli CompressedFrame, wrap-safe SeqWindow, and 16-bit RTT TimeSync. Zero external NuGet dependencies.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
+    <None Include="..\..\NOTICE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

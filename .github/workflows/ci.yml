@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore
+        run: dotnet restore PGG.Net.Wire.sln
+      - name: Build
+        run: dotnet build PGG.Net.Wire.sln --no-restore --configuration Release --warnaserror
+      - name: Test
+        run: dotnet test PGG.Net.Wire.sln --no-build --configuration Release --verbosity normal
+      - name: Pack NuGet
+        if: matrix.os == 'ubuntu-latest'
+        run: dotnet pack src/PGG.Net.Wire/PGG.Net.Wire.csproj --no-build --configuration Release --warnaserror --output ./artifacts
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: pgg-net-wire-nupkg
+          path: artifacts/*.nupkg
